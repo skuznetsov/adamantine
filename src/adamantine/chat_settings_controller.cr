@@ -2,6 +2,7 @@ require "json"
 require "crystal_tui"
 
 require "./chat_submission"
+require "./chat_navigation_controller"
 require "./chat_provider_config"
 require "./chat_provider_transport"
 require "./settings_config"
@@ -135,6 +136,7 @@ module Adamantine
     @chat_settings_error : String? = nil
     @chat_review_capture : ChatUiReviewCapture? = nil
     @chat_context_preparation : ChatContextPreparation? = nil
+    @chat_navigation_preparation : ChatNavigationPreparation? = nil
     @chat_review_overlay : Tui::OverlayRenderer? = nil
     @chat_review_scroll = 0
     @chat_review_lines = [] of String
@@ -176,6 +178,8 @@ module Adamantine
 
       # Commit all action state only after capture succeeds. Existing composer
       # text and its undo history are intentionally left untouched.
+      @chat_navigation_preparation = nil
+      retire_chat_navigation_turn
       @chat_context_preparation = preparation
       @chat_context_mode = mode
       clear_chat_lua_script_selection
@@ -216,10 +220,21 @@ module Adamantine
 
     def chat_context_summary : String
       preparation = @chat_context_preparation
-      mode = preparation.try(&.context.mode) || @chat_context_mode
+      navigation = @chat_navigation_preparation
+      mode = preparation.try(&.context.mode) || navigation.try(&.context.mode) || @chat_context_mode
       mode_label = chat_context_header_label(mode)
-      unavailable = !preparation && !mode.none?
-      stale = preparation && (preparation.not_nil!.stale || chat_context_preparation_cheaply_stale?(preparation.not_nil!))
+      unavailable = if mode.project_navigation?
+                      navigation.nil?
+                    elsif mode.project_navigation_read?
+                      preparation.nil?
+                    else
+                      !preparation && !mode.none?
+                    end
+      stale = if mode.project_navigation?
+                navigation && (navigation.not_nil!.stale || !chat_navigation_preparation_current?(navigation.not_nil!))
+              else
+                preparation && (preparation.not_nil!.stale || chat_context_preparation_cheaply_stale?(preparation.not_nil!))
+              end
       state = if unavailable
                 " · UNAVAILABLE"
               elsif stale
@@ -227,8 +242,19 @@ module Adamantine
               else
                 ""
               end
-      script = chat_context_summary_component(chat_lua_selected_entry.try(&.name) || "None", 32)
-      details = if mode.none? || !preparation
+      script = if mode.navigation_context?
+                 "Unavailable"
+               else
+                 chat_context_summary_component(chat_lua_selected_entry.try(&.name) || "None", 32)
+               end
+      details = if mode.project_navigation?
+                  " · project paths and live-buffer metadata only; opens/focuses may change the visible file"
+                elsif mode.project_navigation_read? && preparation
+                  frozen = preparation.not_nil!
+                  context = frozen.context
+                  path_text = chat_context_summary_component(frozen.relative_path, 96)
+                  " · exact buffer #{path_text} · ID #{context.buffer_id} · revision #{context.revision}"
+                elsif mode.none? || !preparation
                   ""
                 else
                   context = preparation.not_nil!.context
@@ -263,6 +289,7 @@ module Adamantine
       preparation = @chat_context_preparation
       return false unless preparation
       source = preparation.not_nil!.context
+      return false if source.mode.navigation_context?
       grant = if selected = entry
                 Chat::LuaScriptGrant.new(selected.id, selected.name, selected.digest,
                   chat_lua_effective_capabilities(selected, source.mode))
@@ -279,6 +306,9 @@ module Adamantine
     private def clear_chat_context_preparation_for_new_conversation : Nil
       clear_chat_lua_script_selection
       @chat_context_preparation = nil
+      @chat_navigation_preparation = nil
+      @chat_approved_navigation = nil
+      retire_chat_navigation_turn
       @chat_context_mode = Chat::ContextMode::None
       @chat_panel.not_nil!.context_label = "None"
     end
@@ -313,6 +343,7 @@ module Adamantine
 
     private def chat_provider_transport_changed(config : Chat::ProviderConfig) : Nil
       revoke_chat_edit_proposal("Chat proposed edits were discarded because provider settings changed")
+      retire_chat_navigation_turn
       @chat_provider_config = config
       @chat_provider_revision &+= 1_u64
       unless @chat_injected_transport
@@ -350,6 +381,10 @@ module Adamantine
         -> { chat_lua_context_shortcut_unavailable_reason(Chat::ContextMode::SelectionProposals) })
       actions << LspContextAction.new("Whole-file proposals + Lua…", "", -> { open_chat_lua_picker_for_context(Chat::ContextMode::BufferProposals) },
         -> { chat_lua_context_shortcut_unavailable_reason(Chat::ContextMode::BufferProposals) })
+      actions << LspContextAction.new("Project navigation", "", -> { choose_chat_context(Chat::ContextMode::ProjectNavigation) },
+        -> { chat_context_unavailable_reason(Chat::ContextMode::ProjectNavigation) })
+      actions << LspContextAction.new("Project navigation + read", "", -> { choose_chat_context(Chat::ContextMode::ProjectNavigationRead) },
+        -> { chat_context_unavailable_reason(Chat::ContextMode::ProjectNavigationRead) })
       open_context_menu("Chat context", actions)
     end
 
@@ -357,6 +392,8 @@ module Adamantine
       if mode.none?
         clear_chat_lua_script_selection
         @chat_context_preparation = nil
+        @chat_navigation_preparation = nil
+        retire_chat_navigation_turn
         @chat_context_mode = mode
         @chat_panel.not_nil!.context_label = "None"
         @status_log.info("Chat context set to None for the next accepted send")
@@ -366,11 +403,27 @@ module Adamantine
         @status_log.warning(reason)
         return
       end
+      if mode.project_navigation?
+        unless preparation = capture_chat_navigation_preparation
+          @status_log.warning("Project root changed; choose Chat context again")
+          return
+        end
+        clear_chat_lua_script_selection
+        @chat_context_preparation = nil
+        @chat_navigation_preparation = preparation
+        retire_chat_navigation_turn
+        @chat_context_mode = mode
+        @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
+        @status_log.info("Chat context set to #{chat_context_header_label(mode)} for the next accepted send")
+        return
+      end
       unless preparation = capture_chat_context_preparation(mode, include_lua_grant: false)
         @status_log.warning("Editor context changed; choose Chat context again")
         return
       end
       clear_chat_lua_script_selection
+      @chat_navigation_preparation = nil
+      retire_chat_navigation_turn
       @chat_context_preparation = preparation
       @chat_context_mode = mode
       @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
@@ -393,18 +446,24 @@ module Adamantine
 
     private def chat_context_header_label(mode : Chat::ContextMode) : String
       case mode
-      when .none?                then "None"
-      when .selection?           then "Selection"
-      when .selection_proposals? then "Selection + Propose"
-      when .active_buffer?       then "Buffer"
-      when .buffer_proposals?    then "Whole-file proposals"
-      when .buffer_tools?        then "Read tools"
-      else                            "Tools"
+      when .none?                    then "None"
+      when .project_navigation?      then "Project navigation"
+      when .project_navigation_read? then "Project navigation + read"
+      when .selection?               then "Selection"
+      when .selection_proposals?     then "Selection + Propose"
+      when .active_buffer?           then "Buffer"
+      when .buffer_proposals?        then "Whole-file proposals"
+      when .buffer_tools?            then "Read tools"
+      else                                "Tools"
       end
     end
 
     private def chat_context_unavailable_reason(mode : Chat::ContextMode) : String?
       return nil if mode.none?
+      if mode.project_navigation?
+        editor_tools_current_context
+        return nil
+      end
       buffer = active_buffer_internal
       editor = active_editor_internal
       return "No active editor" unless buffer && editor
@@ -421,7 +480,24 @@ module Adamantine
       end
       nil
     rescue
-      "Active editor context is unavailable"
+      mode.project_navigation? ? "Project root is unavailable" : "Active editor context is unavailable"
+    end
+
+    private def capture_chat_navigation_preparation : ChatNavigationPreparation?
+      tool_context = editor_tools_current_context
+      context = Chat::SubmissionContext.new(Chat::ContextMode::ProjectNavigation,
+        "Project navigation")
+      ChatNavigationPreparation.new(context, tool_context, chat_root_identity(tool_context))
+    rescue
+      nil
+    end
+
+    private def chat_navigation_preparation_current?(preparation : ChatNavigationPreparation) : Bool
+      return false if preparation.stale
+      current = editor_tools_current_context
+      current == preparation.tool_context && chat_root_identity(current) == preparation.root_identity
+    rescue
+      false
     end
 
     private def editor_tools_file_context_for(buffer : OpenBuffer) : EditorTools::Context?
@@ -513,15 +589,18 @@ module Adamantine
                  ""
                when .buffer_proposals?
                  ""
+               when .project_navigation_read?
+                 ""
                else
                  return
                end
         label = case mode
-                when .selection?           then "Selection"
-                when .selection_proposals? then "Selection proposals (read + propose)"
-                when .active_buffer?       then "Active buffer"
-                when .buffer_proposals?    then "Whole-file proposals"
-                else                            "Buffer read tools"
+                when .selection?               then "Selection"
+                when .selection_proposals?     then "Selection proposals (read + propose)"
+                when .active_buffer?           then "Active buffer"
+                when .buffer_proposals?        then "Whole-file proposals"
+                when .project_navigation_read? then "Project navigation + exact-buffer read"
+                else                                "Buffer read tools"
                 end
         snapshot = Chat::SubmissionContext.new(mode, label, text,
           reference.id, reference.revision, include_lua_grant ? chat_lua_grant(mode) : nil,
@@ -714,7 +793,10 @@ module Adamantine
       return true if @chat_review_capture
       unless capture = build_chat_review_capture
         preparation = @chat_context_preparation
-        reason = if preparation.try(&.stale)
+        navigation = @chat_navigation_preparation
+        reason = if navigation && (navigation.not_nil!.stale || !chat_navigation_preparation_current?(navigation.not_nil!))
+                   "Project root changed; choose Chat context again."
+                 elsif preparation.try(&.stale)
                    "Chat context is stale; choose Chat context again."
                  else
                    @chat_frontend.try(&.review_unavailable_reason) ||
@@ -742,7 +824,23 @@ module Adamantine
       frontend = @chat_frontend
       return unless panel && frontend && frontend.external?
       preparation = @chat_context_preparation
-      snapshot = if preparation
+      navigation = @chat_navigation_preparation
+      snapshot = if navigation
+                   frozen = navigation.not_nil!
+                   unless chat_navigation_preparation_current?(frozen)
+                     frozen.mark_stale
+                     return
+                   end
+                   {
+                     context:         frozen.context,
+                     tool_context:    frozen.tool_context,
+                     buffer:          nil,
+                     editor:          nil,
+                     reference:       nil,
+                     coordinates:     nil,
+                     selection_epoch: nil,
+                   }
+                 elsif preparation
                    frozen = preparation.not_nil!
                    unless chat_context_preparation_current?(frozen)
                      frozen.mark_stale
@@ -778,7 +876,9 @@ module Adamantine
       source_editor = snapshot.not_nil![:editor]
       source_selection_epoch = snapshot.not_nil![:selection_epoch]
       tool_context = snapshot.not_nil![:tool_context]
-      source_relative_path = if preparation
+      source_relative_path = if navigation
+                               nil
+                             elsif preparation
                                preparation.not_nil!.relative_path
                              elsif source_buffer && tool_context
                                canonical = canonical_editor_tool_file(source_buffer.not_nil!.path, tool_context.not_nil!)
@@ -786,8 +886,9 @@ module Adamantine
                              else
                                nil
                              end
-      return if !request.not_nil!.context.mode.none? && source_relative_path.nil?
-      return if !request.not_nil!.context.mode.none? && request.not_nil!.context.source_path != source_relative_path
+      return if !request.not_nil!.context.mode.none? && !request.not_nil!.context.mode.project_navigation? && source_relative_path.nil?
+      return if !request.not_nil!.context.mode.none? && !request.not_nil!.context.mode.project_navigation? &&
+                request.not_nil!.context.source_path != source_relative_path
       source_reference = snapshot.not_nil![:reference]
       source_reference_id = preparation.try(&.reference_id) || source_reference.try(&.id)
       source_reference_revision = preparation.try(&.reference_revision) || source_reference.try(&.revision)
@@ -813,8 +914,8 @@ module Adamantine
         source_reference_id,
         source_reference_revision,
         source_editor.try(&.modified?),
-        chat_lua_selected_entry,
-        chat_lua_selected_entry.try(&.source)
+        request.not_nil!.context.mode.navigation_context? ? nil : chat_lua_selected_entry,
+        request.not_nil!.context.mode.navigation_context? ? nil : chat_lua_selected_entry.try(&.source)
       )
     rescue
       nil
@@ -906,13 +1007,25 @@ module Adamantine
       end
       request = previous.not_nil!.approval.request
       context = request.context
-      if context.mode.tool_context?
+      if context.mode.navigation_context?
+        @chat_approved_navigation = ChatNavigationApproval.new(
+          context,
+          previous.not_nil!.approval.root_identity,
+          @chat_provider_revision,
+          previous.not_nil!.lifetime_revision,
+          previous.not_nil!.source_buffer,
+          previous.not_nil!.source_reference,
+          previous.not_nil!.source_version,
+          previous.not_nil!.source_relative_path
+        )
+      elsif context.mode.tool_context?
         @chat_approved_tool_context = context
         @chat_approved_tool_root_identity = previous.not_nil!.approval.root_identity
         @chat_approved_selection_epoch = previous.not_nil!.source_selection_epoch
       end
       submitted = false
       begin
+        retire_chat_navigation_turn
         chat_edit_turn_started
         chat_lua_turn_started(context, previous.not_nil!.lua_entry)
         submitted = @chat_frontend.not_nil!.submit(context)
@@ -920,11 +1033,13 @@ module Adamantine
         @chat_approved_tool_context = nil
         @chat_approved_tool_root_identity = nil
         @chat_approved_selection_epoch = nil
+        @chat_approved_navigation = nil
       end
       close_chat_send_review
       if submitted
         @chat_lua_selected_entry = nil
         @chat_context_preparation = nil
+        @chat_navigation_preparation = nil
         @chat_context_mode = Chat::ContextMode::None
         @chat_panel.not_nil!.context_label = "None"
       else
@@ -1004,6 +1119,8 @@ module Adamantine
     end
 
     private def chat_context_session(context : Chat::SubmissionContext) : EditorTools::Session
+      return chat_navigation_context_session(context) if context.mode.navigation_context?
+
       approved = @chat_approved_tool_context
       raise "read-buffer scope is not approved" unless approved && approved.not_nil! == context
       owner_context = editor_tools_current_context
@@ -1235,6 +1352,24 @@ module Adamantine
       case context.mode
       when .none?
         append_chat_review_text(lines, "Editor context: None (0 bytes)", width)
+      when .project_navigation?
+        append_chat_navigation_review_scope(lines, width)
+        append_chat_review_text(lines,
+          "Editor source context: 0 bytes; no new editor text is attached or readable. Reviewed conversation history is still sent. To read a file, select Project navigation + read and review that exact file in a separate Send", width)
+      when .project_navigation_read?
+        append_chat_navigation_review_scope(lines, width)
+        source = capture.source_relative_path || "approved project file"
+        marker = capture.source_modified ? " (unsaved buffer)" : ""
+        append_chat_review_text(lines, "Initial editor context: 0 bytes (no source preview)", width)
+        append_chat_review_text(lines,
+          "Separately reviewed read scope: exact buffer #{source}#{marker}, ID #{context.buffer_id}, revision #{context.revision}", width)
+        if range = context.source_range
+          append_chat_review_range(lines, range, "whole exact buffer", true, width)
+        end
+        append_chat_review_text(lines,
+          "Model may read bounded excerpts only from this exact buffer and revision; focusing/opening another file never retargets the read grant", width)
+        append_chat_review_text(lines,
+          "Read scope: 64 KiB/result, 512 KiB/session; max 16 calls, 4 requests, 4 calls/round", width)
       when .selection?, .active_buffer?
         source = capture.source_relative_path || "approved file"
         marker = capture.source_modified ? " (unsaved buffer)" : ""
@@ -1299,6 +1434,15 @@ module Adamantine
         lines.concat(chat_wrap_text(context.text, width))
       end
       lines
+    end
+
+    private def append_chat_navigation_review_scope(lines : Array(String), width : Int32) : Nil
+      append_chat_review_text(lines,
+        "Project access: bounded project-relative paths and live-buffer metadata may be listed/searched", width)
+      append_chat_review_text(lines,
+        "Navigation: files may be opened or focused for you; this can change the visible file", width)
+      append_chat_review_text(lines,
+        "No proposals, Lua scripts or debugger access are authorized", width)
     end
 
     private def append_chat_review_range(lines : Array(String), range : Chat::SourceRange,

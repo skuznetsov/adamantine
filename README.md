@@ -161,14 +161,15 @@ selection, credential discovery, retry or redirect.
 Enter first opens a Send review; Y approves and Enter/Esc cancels by default.
 The review discloses the destination, model, prompt/history bytes, one-shot
 context and tool scope. F1 → Chat context selects None, Selection,
-Selection proposals (read + propose), Active buffer, Buffer read tools or
-Whole-file proposals. None is the default;
+Selection proposals (read + propose), Active buffer, Buffer read tools,
+Whole-file proposals or explicit project navigation (described below).
+None is the default;
 direct source context is capped at 16 KiB and comes from unsaved editor text.
 Every explicit file context includes the active file's project-relative path
 and its nonempty selection, if any. Coordinates use one-based lines,
 zero-based Unicode codepoint columns, and an exclusive end; they are not byte
 offsets or screen columns. The Send review shows this location before export.
-Tools can read only the approved buffer at its approved revision, not other
+Read tools can read only the approved buffer at its approved revision, not other
 files or debugger state. Context resets to None after the approved request
 starts, not after its reply completes.
 
@@ -188,6 +189,26 @@ Buffer read tools and Whole-file proposals initially attach no source text,
 but permit later tool rounds to send bounded portions of the explicitly
 approved buffer (8 KiB of source text per read, 64 KiB per encoded result,
 512 KiB aggregate session output).
+
+F1 → Chat context → **Project navigation** is a separate, reviewed permission
+to search project-relative file names, list live-buffer metadata, open files
+and focus existing buffers.
+It works without an open editor. Navigation attaches no new editor text and
+grants no source reads; opening a file for you does not let the model read it.
+Previously visible conversation history is still sent as shown in Send review,
+and may contain earlier code excerpts. Opening an existing buffer reuses its
+unsaved content rather than reloading or saving it.
+
+**Project navigation + read** additionally permits bounded reads of the
+exact active file shown in Send review, including its unsaved content. It
+initially attaches no source text. Switching buffers does not move that read
+permission: to read a newly found file, choose the read-enabled context for
+that file and approve a subsequent Send. Changing the approved source (even
+with Undo), closing/reopening it, changing projects or cancelling the turn
+invalidates the old receipt. These navigation contexts grant no proposals,
+Lua scripts or debugger access. Normal editor dialogs block agent navigation
+rather than being dismissed by it. See
+[the navigation contract](docs/CHAT_NAVIGATION_FRONTIER.md).
 
 Each read-result row includes a host-produced `range` with `start_line`,
 `start_column`, `end_line` and `end_column`. Copy these four fields into an

@@ -63,6 +63,7 @@ require "../adamantine/lua_script_catalog"
 require "../adamantine/lua_script_runtime"
 require "../adamantine/chat_panel"
 require "../adamantine/chat_edit_controller"
+require "../adamantine/chat_navigation_controller"
 require "../adamantine/chat_settings_controller"
 require "../adamantine/chat_lua_controller"
 require "../adamantine/lua_script_controller"
@@ -106,6 +107,7 @@ module Adamantine
     include TemplateController
     include DebugUiController
     include EditorToolsController
+    include ChatNavigationController
     include ChatSettingsController
     include ChatEditController
     include LuaScriptController

@@ -15,8 +15,12 @@ export, debugger execution, paid-provider use or automatic edits.
    status. Full gate: 1,752 examples; Root's focused gate: 270; fresh release
    and seven runtime/inspector checks passed. Manual review and no autosave
    remain. See [the contract and falsifiers](CHAT_CONTEXT_ACTIONS_FRONTIER.md).
-3. **Next:** explicit project navigation: find/open files and focus existing buffers;
-   reading another file requires a separate reviewed scope.
+3. **Verified locally:** explicit project navigation: find/open files and focus
+   existing buffers; reading another file requires a separate reviewed exact-file
+   scope. No proposal/Lua/debugger permissions are added by navigation.
+   Full gate: 1,773 examples; Root's independent focused gate: 222; fresh release
+   and eight runtime/inspector checks passed. No paid calls or remote CI claimed.
+   See [the contract and falsifiers](CHAT_NAVIGATION_FRONTIER.md).
 4. Debugging assistance: reviewed inert stack/variable snapshots first;
    confirmed execution controls only through a separate frontier.
 5. Lua-2: typed named-script parameters, bounded reviewed script sets and

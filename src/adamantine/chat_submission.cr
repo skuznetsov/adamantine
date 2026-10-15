@@ -14,9 +14,21 @@ module Adamantine
       BufferTools
       BufferProposals
       SelectionProposals
+      ProjectNavigation
+      ProjectNavigationRead
+
+      def navigation_context? : Bool
+        self.project_navigation? || self.project_navigation_read?
+      end
+
+      def buffer_read_context? : Bool
+        self.buffer_tools? || self.buffer_proposals? || self.selection_proposals? ||
+          self.project_navigation_read?
+      end
 
       def tool_context? : Bool
-        self.buffer_tools? || self.buffer_proposals? || self.selection_proposals?
+        self.buffer_tools? || self.buffer_proposals? || self.selection_proposals? ||
+          navigation_context?
       end
 
       def proposal_context? : Bool
@@ -233,11 +245,20 @@ module Adamantine
           unless !@text.empty? && @buffer_id && @revision && @source_path && @source_range
             raise ArgumentError.new("selection proposal context requires non-empty text, buffer ID, revision, path and range")
           end
+        when ContextMode::ProjectNavigation
+          unless @text.empty? && @buffer_id.nil? && @revision.nil? && @lua_script_grant.nil? &&
+                 @source_path.nil? && @source_range.nil?
+            raise ArgumentError.new("project navigation context cannot include buffer or source data")
+          end
+        when ContextMode::ProjectNavigationRead
+          unless @text.empty? && @buffer_id && @revision && @source_path && @lua_script_grant.nil?
+            raise ArgumentError.new("project navigation read context requires an exact buffer ID, revision and path")
+          end
         else
           raise ArgumentError.new("unsupported chat context mode")
         end
 
-        if @mode != ContextMode::None && @source_path.nil?
+        if @mode != ContextMode::None && !@mode.project_navigation? && @source_path.nil?
           raise ArgumentError.new("explicit file context requires a canonical project-relative path")
         end
       end

@@ -580,12 +580,21 @@ module Adamantine
           when ContextMode::SelectionProposals
             io << "\n\nUser-selected source data (" << context.label << "; selection-scoped proposal scope):\n"
             io << context.text
+          when ContextMode::ProjectNavigation
+            io << "\n\nProject navigation only: bounded project-relative paths and live-buffer metadata may be listed or searched, and files may be opened or focused for the user. This grants no source-text access. Opening or focusing a file never grants permission to read its contents; ask the user to review that exact file in a separate read-enabled Send."
+          when ContextMode::ProjectNavigationRead
+            io << "\n\nUser-reviewed exact project file read scope: buffer ID "
+            io << context.buffer_id.not_nil! << ", revision " << context.revision.not_nil!
+            io << ". Reads are limited to this frozen buffer and revision. Opening or focusing another buffer never changes the read scope. This mode grants no proposals or named Lua execution."
           end
-          if context.mode != ContextMode::None
+          if source_path = context.source_path
+            if context.mode.project_navigation_read? && context.source_range
+              io << "\n\nThe selection_range below is informational only; bounded reads may cover the entire exact frozen buffer. It does not limit or retarget read authority."
+            end
             io << "\n\nSource location metadata (JSON):\n"
             JSON.build(io) do |json|
               json.object do
-                json.field "source_path", context.source_path.not_nil!
+                json.field "source_path", source_path
                 json.field "selection_range" do
                   if range = context.source_range
                     json.object do
@@ -644,7 +653,8 @@ module Adamantine
               if request.context.mode.tool_context?
                 json.field "tools" do
                   json.array do
-                    write_read_buffer_tool(json, request.context)
+                    write_project_navigation_tools(json) if request.context.mode.navigation_context?
+                    write_read_buffer_tool(json, request.context) if request.context.mode.buffer_read_context?
                     write_propose_edits_tool(json, request.context) if request.context.mode.proposal_context?
                     write_approved_lua_script_tool(json, request.context) if request.context.lua_script_grant
                   end
@@ -660,6 +670,160 @@ module Adamantine
         end
       end
 
+      private def write_project_navigation_tools(json : JSON::Builder) : Nil
+        write_list_buffers_tool(json)
+        write_find_files_tool(json)
+        write_open_file_tool(json)
+        write_focus_buffer_tool(json)
+      end
+
+      private def write_list_buffers_tool(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", "function"
+          json.field "function" do
+            json.object do
+              json.field "name", "editor_list_buffers"
+              json.field "description", "List bounded live-buffer metadata only; this does not disclose file text or grant permission to read any buffer."
+              json.field "strict", true
+              json.field "parameters" do
+                json.object do
+                  json.field "type", "object"
+                  json.field "properties" do
+                    json.object do
+                      json.field "offset" do
+                        json.object do
+                          json.field "type", "integer"
+                          json.field "minimum", 0
+                          json.field "maximum", Int32::MAX
+                        end
+                      end
+                      json.field "limit" do
+                        json.object do
+                          json.field "type", "integer"
+                          json.field "minimum", 1
+                          json.field "maximum", 64
+                        end
+                      end
+                    end
+                  end
+                  json.field "required" do
+                    json.array { {"offset", "limit"}.each { |key| json.string(key) } }
+                  end
+                  json.field "additionalProperties", false
+                end
+              end
+            end
+          end
+        end
+      end
+
+      private def write_find_files_tool(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", "function"
+          json.field "function" do
+            json.object do
+              json.field "name", "editor_find_files"
+              json.field "description", "Find project-relative file paths only, with a query of at most 256 Unicode characters (and at most 1024 UTF-8 bytes) and a result limit from 1 to 64. This does not disclose file text."
+              json.field "strict", true
+              json.field "parameters" do
+                json.object do
+                  json.field "type", "object"
+                  json.field "properties" do
+                    json.object do
+                      json.field "query" do
+                        json.object do
+                          json.field "type", "string"
+                          json.field "pattern", "^.{0,256}$"
+                        end
+                      end
+                      json.field "limit" do
+                        json.object do
+                          json.field "type", "integer"
+                          json.field "minimum", 1
+                          json.field "maximum", 64
+                        end
+                      end
+                    end
+                  end
+                  json.field "required" do
+                    json.array { {"query", "limit"}.each { |key| json.string(key) } }
+                  end
+                  json.field "additionalProperties", false
+                end
+              end
+            end
+          end
+        end
+      end
+
+      private def write_open_file_tool(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", "function"
+          json.field "function" do
+            json.object do
+              json.field "name", "editor_open_file"
+              json.field "description", "Open a canonical project-relative path for the user. This may change the visible buffer, but it does not disclose file text or grant permission to read it."
+              json.field "strict", true
+              json.field "parameters" do
+                json.object do
+                  json.field "type", "object"
+                  json.field "properties" do
+                    json.object do
+                      json.field "path" do
+                        json.object do
+                          json.field "type", "string"
+                          json.field "pattern", "^.{1,4096}$"
+                          json.field "description", "Project-relative path; 1 to 4096 UTF-8 bytes. Owner rejects non-canonical paths and paths outside the project."
+                        end
+                      end
+                    end
+                  end
+                  json.field "required" do
+                    json.array { json.string("path") }
+                  end
+                  json.field "additionalProperties", false
+                end
+              end
+            end
+          end
+        end
+      end
+
+      private def write_focus_buffer_tool(json : JSON::Builder) : Nil
+        json.object do
+          json.field "type", "function"
+          json.field "function" do
+            json.object do
+              json.field "name", "editor_focus_buffer"
+              json.field "description", "Focus the exact live buffer ID and revision for the user. Focusing a buffer does not disclose its text or retarget any separately reviewed read scope."
+              json.field "strict", true
+              json.field "parameters" do
+                json.object do
+                  json.field "type", "object"
+                  json.field "properties" do
+                    json.object do
+                      {"buffer_id", "revision"}.each do |field|
+                        json.field field do
+                          json.object do
+                            json.field "type", "string"
+                            json.field "pattern", "^.{1,128}$"
+                            json.field "description", "Exact live buffer identifier; 1 to 128 UTF-8 bytes."
+                          end
+                        end
+                      end
+                    end
+                  end
+                  json.field "required" do
+                    json.array { {"buffer_id", "revision"}.each { |key| json.string(key) } }
+                  end
+                  json.field "additionalProperties", false
+                end
+              end
+            end
+          end
+        end
+      end
+
       private def write_read_buffer_tool(json : JSON::Builder, context : SubmissionContext) : Nil
         json.object do
           json.field "type", "function"
@@ -670,6 +834,8 @@ module Adamantine
                               "Read only text inside the frozen user selection from the active buffer and revision. Results and continuation are clipped to that selection; disjoint reads are denied. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. Copy all four fields into the matching flat edit fields and add new_text; preserve adjacent characters and newlines. A range is a convenience, not edit permission; the owner rechecks this exact scope."
                             elsif context.mode.proposal_context?
                               "Read only the user-selected active buffer and revision. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. Copy all four fields into the matching flat edit fields and add new_text; preserve adjacent characters and newlines. A range is a convenience, not edit permission; the owner rechecks this exact scope."
+                            elsif context.mode.project_navigation_read?
+                              "Read only the exact project file reviewed for this Send: buffer ID #{context.buffer_id.not_nil!}, revision #{context.revision.not_nil!}. Opening or focusing another buffer never changes this receipt. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. This read-only tool's range is not edit permission."
                             else
                               "Read only the user-selected active buffer and revision. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. This read-only tool's range is not edit permission."
                             end
@@ -1100,6 +1266,14 @@ module Adamantine
 
       private def tool_envelope(call : ToolCall, context : SubmissionContext) : String
         tool_name = case call.name
+                    when "editor_list_buffers"
+                      "editor.list_buffers"
+                    when "editor_find_files"
+                      "editor.find_files"
+                    when "editor_open_file"
+                      "editor.open_file"
+                    when "editor_focus_buffer"
+                      "editor.focus_buffer"
                     when "editor_read_buffer"
                       "editor.read_buffer"
                     when "editor_propose_edits"

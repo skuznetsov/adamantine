@@ -193,6 +193,20 @@ allowlist before invoking a ReadEditor session, because ReadEditor itself is
 broader than permission to export one buffer. Denied and malformed attempts
 also consume the per-turn attempt budget.
 
+ProjectNavigation separately grants bounded project-path search, live-buffer
+metadata, open and focus, but no source reads. ProjectNavigationRead adds only
+the exact file ID/revision reviewed for that Send, initially exporting no text.
+Previously visible conversation history is still sent as reviewed, even if it
+contains earlier source excerpts; navigation is not a history-redaction mode.
+`ChatNavigationController` owns a distinct per-turn receipt: focus may change
+without retargeting the read grant, while source edits, close/reopen, root and
+turn retirement invalidate it. The generic ReadEditor capability remains only
+a routing prerequisite; both the frontend and scoped owner backend enforce the
+typed allowlist. Neither navigation context permits proposals, Lua or debugger
+access. Opening an existing document preserves its unsaved buffer; modal
+dialogs block open/focus rather than being dismissed. See the
+[navigation frontier](docs/CHAT_NAVIGATION_FRONTIER.md).
+
 BufferProposals (Whole-file proposals in the UI) explicitly adds the separate
 ProposeEdits capability, still restricted to the exact selected ID/revision.
 Both proposal modes share one typed exact-buffer attempt across direct and

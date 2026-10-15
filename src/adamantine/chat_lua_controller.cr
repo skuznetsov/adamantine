@@ -101,6 +101,8 @@ module Adamantine
         mark_dirty!
         return
       end
+      @chat_navigation_preparation = nil
+      retire_chat_navigation_turn
       @chat_context_preparation = preparation
       @chat_context_mode = mode
       @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
@@ -142,6 +144,7 @@ module Adamantine
     end
 
     private def chat_lua_selection_unavailable_reason : String?
+      return "Chat Lua is not supported in project navigation contexts" if @chat_context_mode.navigation_context?
       return "Chat Lua requires an external Chat provider" unless chat_external_transport?
       return "Choose an editor tool context before selecting a Chat Lua script" unless @chat_context_mode.tool_context?
       if reason = chat_context_unavailable_reason(@chat_context_mode)

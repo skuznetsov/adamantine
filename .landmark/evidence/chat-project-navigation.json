@@ -1,0 +1,152 @@
+{
+  "id": "adamantine-chat-project-navigation",
+  "date": "2026-10-15",
+  "claim": {
+    "level": "VERIFIED",
+    "scope": "One-Send reviewed project-path search, live-buffer metadata, open and focus. A separately reviewed exact-buffer read remains bound to its frozen ID/revision across focus changes and includes unsaved memory only within existing bounded read quotas.",
+    "excluded": [
+      "Implicit reads of newly opened/focused files, project-wide text search, mid-turn grants or automatic history redaction",
+      "Navigation-context proposals, Lua or debugger access; automatic edits, save, reload, discard or close",
+      "Paid calls, live-provider quality, native Linux or executed remote Linux/macOS CI",
+      "Unobserved filesystem ABA, universal terminal-width correctness, a full pinned-TUI green claim or OS/RSS sandboxing"
+    ]
+  },
+  "source": {
+    "baseline_commit": "d44cab5761af6a2ab4b2a68888c43669b02c9b21",
+    "branch": "codex/chat-project-navigation",
+    "state": "Final executable changes before the atomic local feature commit. Documentation and this packet are outside executable seals.",
+    "seal_algorithm": "SHA256 over sorted unique repository-relative regular-file path, NUL, lowercase SHA256(file), NUL.",
+    "production": {
+      "paths": ["src/**/*"],
+      "file_count": 116,
+      "sha256": "ba320ca2778ef478546503d6dedcf1b108840f40c10f2e7e7b0587509624ff82"
+    },
+    "editor_specs": {
+      "paths": ["spec/**/*"],
+      "file_count": 205,
+      "sha256": "3c54484575b3aa682952d561392f5fab0d3ec8c75ca241d167fe8f51aec35483"
+    },
+    "verification_inputs": {
+      "paths": ["spec/**/*", "scripts/**/*", "examples/luna_lua_demo/src/**/*", "examples/luna_lua_demo/spec/**/*", "examples/luna_lua_demo/config/**/*", "shard.yml", "shard.lock", ".github/workflows/ci.yml"],
+      "file_count": 263,
+      "sha256": "6403a658ec58a30832e13c5b51e7f45677d5c94866071abcff2bf47912cd7d03"
+    },
+    "tui_source_and_specs": {
+      "paths": ["lib/crystal_tui/src/**/*", "lib/crystal_tui/spec/**/*"],
+      "file_count": 129,
+      "pin_from_shard_lock": "7ca26fd559cf8c05e5b4ed924e7c691fabb66e43",
+      "sha256": "f8efbc4fb479e8ffaf615e074e1566e07a1b2be754be099cda374c5673066a2f",
+      "status": "Unchanged; no full-library green claim."
+    },
+    "excluded_user_makefile": {
+      "working_file_sha256": "a4299b908cf1ee23c0eb6ce2627f61b156b5044f4bd31f4693f8a14ddfffe111",
+      "status": "Preserved byte-for-byte and excluded. No make release or global installation."
+    },
+    "unchanged_manifests": {
+      "shard.yml": "13a2b21a701ed32c71506b983fd7fa388aa291288482d691300bed4c34b70f55",
+      "shard.lock": "c409b118433dc3b8bd023d7b36ea9fcc9d718efb504591f24a2e6f268ebd794a"
+    }
+  },
+  "environment": {
+    "crystal": "1.21.0",
+    "llvm": "22.1.8",
+    "target": "aarch64-apple-darwin25.6.0",
+    "private_root": "/private/tmp/adamantine-chat-navigation.jQ3caa",
+    "isolation": "OPENAI_API_KEY unset; private empty config/compiler cache/worker outputs. Existing pinned-hash helper built explicit trusted Lua 5.4.9. PTYs use synthetic private fixtures and literal-loopback fake providers, not paid calls."
+  },
+  "artifacts": [
+    {
+      "kind": "Fresh final production release and Root focused-gate Lua worker",
+      "path": "/private/tmp/adamantine-chat-navigation.jQ3caa/adamantine-release",
+      "sha256": "d342267fb7c8de905d099300536f03d71a9145829320621288d13c0097a3ddd3"
+    },
+    {
+      "kind": "Trusted session-local Lua 5.4.9 library",
+      "path": "/private/tmp/adamantine-chat-navigation.jQ3caa/lua/lua-5.4.9.ouCvzo/liblua54.dylib",
+      "sha256": "45b4e05bce9946c868fb6783d2fa3d2df191eb22439f352505fedfbb5f71fe52"
+    }
+  ],
+  "verification": {
+    "executor": "Luna Max implemented runtime/protocol/spec/PTY support. Root inspected source and tests and independently executed the final focused, release, PTY, actual-Lua and harness gates. Same-lineage model review is correlated, not independent model proof.",
+    "command_environment": "Crystal gates unset OPENAI_API_KEY and set ADAMANTINE_CONFIG to private no-config.json, CRYSTAL_EDITOR_CONFIG empty, CRYSTAL_CACHE_DIR to private cache, ADAMANTINE_LUA_WORKER to the explicit private worker and ADAMANTINE_LUA_LIBRARY to the artifact above. Apple linker: --link-flags=-fuse-ld=/usr/bin/ld. Ruby runtime gates unset OPENAI_API_KEY.",
+    "full_gate": {
+      "command": "env -u OPENAI_API_KEY ADAMANTINE_CONFIG=/private/tmp/adamantine-chat-navigation.jQ3caa/no-config.json CRYSTAL_EDITOR_CONFIG= ADAMANTINE_LUA_WORKER=/private/tmp/adamantine-chat-navigation.jQ3caa/adamantine-release ADAMANTINE_LUA_LIBRARY=/private/tmp/adamantine-chat-navigation.jQ3caa/lua/lua-5.4.9.ouCvzo/liblua54.dylib CRYSTAL_CACHE_DIR=/private/tmp/adamantine-chat-navigation.jQ3caa/cache make ci ADAMANTINE_BIN=/private/tmp/adamantine-chat-navigation.jQ3caa/adamantine-ci",
+      "executor": "Luna Max",
+      "result": "PASS exit 0: format, dependencies, private build and 1773 examples, 0 failures/errors/pending, real Lua enabled (2:16). Existing deprecation warnings and expected negative-fixture diagnostics remain. The earlier identical-source aggregate also passed but omitted explicit config variables; this final run supplies the declared empty-config isolation."
+    },
+    "focused_gate": {
+      "command": "crystal spec --link-flags=-fuse-ld=/usr/bin/ld spec/chat_navigation_app_spec.cr spec/chat_navigation_protocol_spec.cr spec/chat_context_actions_spec.cr spec/chat_context_spec.cr spec/chat_frontend_spec.cr spec/chat_provider_ui_spec.cr spec/chat_provider_transport_spec.cr spec/chat_edit_app_spec.cr spec/chat_edit_adversary_spec.cr spec/editor_tools_app_spec.cr spec/editor_tools_protocol_spec.cr spec/editor_tools_root_lifetime_spec.cr spec/chat_lua_app_spec.cr spec/lua_script_app_spec.cr",
+      "executor": "Root",
+      "result": "PASS exit 0: 222 examples, 0 failures/errors/pending, real Lua with final fresh release; four existing debugger Time.monotonic deprecation warnings."
+    },
+    "release": {
+      "command": "env -u OPENAI_API_KEY CRYSTAL_CACHE_DIR=/private/tmp/adamantine-chat-navigation.jQ3caa/cache crystal build src/adamantine.cr --release --link-flags=-fuse-ld=/usr/bin/ld -o /private/tmp/adamantine-chat-navigation.jQ3caa/adamantine-release",
+      "result": "Root PASS exit 0, including final history disclosure. CLI --help PASS. Four existing debugger Time.monotonic warnings remain."
+    },
+    "release_runtime_commands": [
+      "ruby scripts/smoke_chat_navigation.rb RELEASE",
+      "ruby scripts/smoke_chat_context_actions.rb RELEASE",
+      "ruby scripts/smoke_chat_edit_proposals.rb RELEASE",
+      "ruby scripts/smoke_chat_edit_proposals.rb --selection-only RELEASE",
+      "ruby scripts/smoke_chat_lua.rb --editor-bin RELEASE --library-path LIBRARY",
+      "ruby scripts/smoke_lua_scripts.rb --editor-bin RELEASE --library-path LIBRARY",
+      "ruby scripts/smoke_template_split.rb RELEASE",
+      "ruby scripts/test_luna_lua_inspector.rb --editor-bin RELEASE --library-path LIBRARY"
+    ],
+    "release_runtime_result": "Root independently PASS exit 0 for all eight commands against the final release and library artifacts above. Inspector: 9 runs, 503 assertions, 0 failures/errors/skips. New PTY checks no HTTP before review, four navigation-only schemas and no source sentinels/absolute root in all four wire rounds; a second reviewed turn compares UI ID/revision to wire schemas, opens/focuses another file, reads the approved unsaved buffer and denies the new file. Disk hashes stay unchanged. Existing manual preview, reject/accept/one Undo, cancellation/reap and split/modal gates remain green.",
+    "ruby_harnesses": {
+      "commands": ["ruby scripts/test_demo_chat_lua.rb", "ruby scripts/test_smoke_chat_lua.rb", "ruby scripts/test_debugger_fixture_exit.rb"],
+      "result": "Root PASS exit 0: respectively 18/56, 6/21 and 6/133 runs/assertions, no failures/errors/skips. Existing unrelated Ruby extension warnings remain."
+    },
+    "protected_makefile_harness": {
+      "tracked_file_sha256": "c803f0bd06403954ab08c0f55c912f563e2cce2934e9f29b2904adcff6dc15c2",
+      "command": "env -u OPENAI_API_KEY ruby -e 'require \"./scripts/test_build_dependencies\"; BuildDependenciesTest.send(:remove_const,:MAKEFILE); BuildDependenciesTest.const_set(:MAKEFILE,\"/private/tmp/adamantine-chat-navigation.jQ3caa/tracked-Makefile\")'",
+      "result": "Root PASS exit 0: 6 runs, 77 assertions, 0 failures/errors/skips against byte-exact HEAD Makefile snapshot. No green claim for the unrelated dirty working-Makefile installation harness, and no installation."
+    },
+    "static_commands": ["crystal tool format --check src spec scripts/check_luna_lua_pagination.cr examples/luna_lua_demo/src examples/luna_lua_demo/spec", "shards check", "ruby -c scripts/smoke_chat_navigation.rb", "git diff --check"],
+    "static_result": "Root PASS exit 0 on final executable inputs. YAML inspection confirms the unchanged ubuntu-latest/macos-latest matrix has the exact keyless navigation PTY command; wiring only, not executed remote CI.",
+    "packet_validation": "Root JSON/path/hash fallback checks verified executable seals, artifacts before cleanup, protected file hashes, exact allowed/changed paths, empty pre-staging index and local documentation links. No template/graph validator is available; structural validity alone does not establish behavior."
+  },
+  "adversary": {
+    "verdict": "ROBUST within the declared local navigation/exact-buffer-read boundary, supported by final aggregate, independent focused and release-runtime gates.",
+    "red_to_green": [
+      "Baseline admission falsifier rejected the new context before implementation.",
+      "A navigation draft initially shadowed a subsequent Explain action (ProjectNavigation instead of Selection). Successful new captures now clear old navigation preparation/receipt; failed captures preserve the prior draft. Explain and legacy Lua shortcut crossover probes passed.",
+      "Hostile review found an overly broad no-source disclosure because explicitly reviewed visible history can already contain code. The dialog/docs now promise no new editor source/read and disclose history reuse; a test preserves exact visible history bytes instead of silently clearing it.",
+      "Direct exact-buffer read probes after cancellation and root A-B-A return no data. Focus changes do not retarget reads; edit/Undo ABA, close/reopen, provider/new-conversation retirement, modal navigation, traversal and symlink escape have negative probes. Yielding open cancelled before commit creates no buffer/tab."
+    ],
+    "observer_corrections": "PTY parsing was restricted to the actual bordered review panel, exact menu selection and reviewed identity; wrapped ID fragments are checked against the actual wire schema. Final review prose wrapped inside conversation/history, so only required-prose comparisons strip whitespace. Source sentinels, HTTP payloads, history bytes and permission assertions remain unnormalized. No production guard was weakened for these observer fixes.",
+    "residual": "Local macOS, trusted Lua and loopback-provider evidence only. Generic ReadEditor remains broader than content permission, so frontend plus scoped owner allowlists are essential. Existing visible reviewed history can include old code; navigation does not redact it. Newly opened files need a subsequent exact-file read-enabled Send."
+  },
+  "boundaries": {
+    "risk": "CAUTION: per-turn navigation and separately reviewed content authority cross view, root, provider and transport lifetimes.",
+    "authority": "User-approved local roadmap item 3, Luna Max delegation, verification/docs and one atomic local commit. No push/PR/merge, paid calls, install, dependency changes or unrelated staging.",
+    "rollback": "Revert the atomic feature commit; no migration, persistent grant or dependency change. Preserve the user Makefile independently.",
+    "decay_triggers": "Changed executable seals, read/navigation scopes, ID/revision or root/view/turn lifetimes, canonical path handling, tool schema/mapping, modal routing, Send review/history policy or runtime/PTY platform assumptions.",
+    "refresh": "Privately rebuild from the named source/dependency state; rerun affected negative probes, focused/full Crystal, actual Lua and release-terminal gates; refresh seals and verify Makefile exclusion.",
+    "failure_policy": "Refuse stale or out-of-scope exports/navigation, preserve unsaved text/disk/modal state and keep capability IN_PROGRESS if required gates fail. A cancellation does not undo already-committed visible navigation, but fences later effects/results."
+  },
+  "cleanup": {
+    "owned_root": "/private/tmp/adamantine-chat-navigation.jQ3caa",
+    "status": "Removed with secure entry removal after final gates, artifact/hash checks and confirmation that no owned build/runtime children remained. Exact path, real path, ownership, private mode and absence of a root symlink were checked; absence confirmed before the local commit. Artifact paths above are historical evidence, not available binaries. No other caches, user files or installed binaries were removed.",
+    "removed_kib": 872220
+  },
+  "changed_paths": [
+    ".github/workflows/ci.yml",
+    ".landmark/evidence/chat-project-navigation.json",
+    "ARCHITECTURE.md",
+    "README.md",
+    "docs/CHAT_NAVIGATION_FRONTIER.md",
+    "docs/EDITOR_ROADMAP.md",
+    "scripts/smoke_chat_navigation.rb",
+    "spec/chat_navigation_app_spec.cr",
+    "spec/chat_navigation_protocol_spec.cr",
+    "src/adamantine/app.cr",
+    "src/adamantine/chat_frontend.cr",
+    "src/adamantine/chat_lua_controller.cr",
+    "src/adamantine/chat_navigation_controller.cr",
+    "src/adamantine/chat_provider_transport.cr",
+    "src/adamantine/chat_settings_controller.cr",
+    "src/adamantine/chat_submission.cr"
+  ]
+}

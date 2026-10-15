@@ -381,7 +381,7 @@ module Adamantine
         begin
           if @transport.external?
             if context.mode.tool_context?
-              factory = @context_session_factory || raise "approved read-buffer tool session is unavailable"
+              factory = @context_session_factory || raise "approved Chat tool session is unavailable"
               @context_session_construction = {generation, context}
               begin
                 session = factory.call(context)
@@ -784,13 +784,13 @@ module Adamantine
                                          request_json : String) : EditorTools::DeferredCall | EditorTools::Result
         unless session
           return EditorTools::Result.new(call_id, EditorTools::Status::Denied, nil,
-            "only approved selected-buffer tools are available")
+            "only approved Chat tools are available")
         end
 
         if request_name(request_json) == "lua.run_script"
           script_guard : Proc(EditorTools::RunScriptRequest, Nil) = ->(request : EditorTools::RunScriptRequest) {
             grant = @submission_context.lua_script_grant
-            unless grant && @submission_context.mode.tool_context? &&
+            unless grant && @submission_context.mode.buffer_read_context? &&
                    grant.id == request.script_id
               raise EditorTools::Failure.new(EditorTools::Status::Denied,
                 "named script is outside the approved Chat grant")
@@ -817,10 +817,16 @@ module Adamantine
         context = @submission_context
         case request
         when EditorTools::ReadBufferRequest
-          unless context.mode.tool_context? &&
+          unless context.mode.buffer_read_context? &&
                  context.buffer_id == request.buffer_id && context.revision == request.revision
             raise EditorTools::Failure.new(EditorTools::Status::Denied,
               "buffer is outside the approved turn scope")
+          end
+        when EditorTools::ListBuffersRequest, EditorTools::FindFilesRequest,
+             EditorTools::OpenFileRequest, EditorTools::FocusBufferRequest
+          unless context.mode.navigation_context?
+            raise EditorTools::Failure.new(EditorTools::Status::Denied,
+              "project navigation is outside the approved turn scope")
           end
         when EditorTools::ProposeEditsRequest
           unless context.mode.proposal_context? &&
@@ -846,7 +852,7 @@ module Adamantine
           end
         else
           raise EditorTools::Failure.new(EditorTools::Status::Denied,
-            "only selected-buffer tools are available")
+            "only approved Chat tools are available")
         end
         nil
       end
