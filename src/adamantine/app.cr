@@ -148,6 +148,8 @@ module Adamantine
       CommandEntry.new("LSP status", "lsp", ["lsp"], "Show LSP status; restart reconnects the configured server", "", "lsp.status"),
       CommandEntry.new("LSP actions", "lsp-actions", ["lspactions"], "Open available language-server actions", "", "lsp.context_menu"),
       CommandEntry.new("Chat context", "chat.context", ["chatcontext"], "Choose what editor context a Chat send may include", "", "chat.context"),
+      CommandEntry.new("Explain selection in Chat", "chat.explain_selection", ["chat-explain-selection", "explain-selection"], "Prepare a reviewed Chat draft about the selected code", "", "chat.explain_selection"),
+      CommandEntry.new("Propose fix for selection in Chat", "chat.propose_fix", ["chat-propose-fix", "propose-fix"], "Prepare a reviewed Chat proposal draft for the selected code", "", "chat.propose_fix"),
       CommandEntry.new("Choose Lua script for next Chat turn…", "chat.lua.choose", ["chat-lua"], "Select one trusted named Lua script for the next reviewed Chat send", "", "chat.lua.choose"),
       CommandEntry.new("Clear Chat Lua script", "chat.lua.clear", ["chat-lua-clear"], "Remove the one-shot Lua script selection for the next Chat turn", "", "chat.lua.clear"),
       CommandEntry.new("Chat settings", "chat.settings", ["chatsettings"], "Configure an explicit Chat provider", "", "chat.settings"),
@@ -328,6 +330,7 @@ module Adamantine
       @chat_frontend.not_nil!.deferred_tool_retirement =
         ->(ticket : EditorTools::DeferredCall) { retire_chat_lua_deferred(ticket) }
       @chat_panel = Chat::Panel.new(@chat_frontend.not_nil!, @status_log)
+      @chat_panel.not_nil!.context_summary_provider = -> { chat_context_summary }
       @template_config = TemplateConfig::LoadResult.new([] of TemplateConfig::Entry, [] of TemplateConfig::Diagnostic)
       reload_template_config
       if theme_loaded
@@ -531,6 +534,7 @@ module Adamantine
     def chat_new_conversation_action : Bool
       revoke_chat_edit_proposal("Chat proposed edits were discarded because the conversation changed")
       @chat_panel.not_nil!.new_conversation
+      clear_chat_context_preparation_for_new_conversation
       true
     end
 
@@ -1418,6 +1422,9 @@ module Adamantine
         chat_lua_selection_unavailable_reason
       when "chat.lua.clear"
         return "No Chat Lua script is selected" unless chat_lua_selected_entry
+      when "chat.explain_selection", "chat.propose_fix"
+        mode = entry.action == "chat.explain_selection" ? Chat::ContextMode::Selection : Chat::ContextMode::SelectionProposals
+        return chat_context_action_unavailable_reason(mode)
       when "lua.run"
         return "A Lua script is already active" if lua_script_active?
         return "A Chat Lua worker is already active" if chat_lua_active?
@@ -2641,6 +2648,15 @@ module Adamantine
       end
 
       external_entry = command_entry("external").not_nil!
+      ["chat.explain_selection", "chat.propose_fix"].each do |action|
+        entry = command_entry(action).not_nil!
+        actions << LspContextAction.new(
+          entry.title,
+          context_command_shortcut(entry, "unbound"),
+          -> { execute_context_command(entry) },
+          -> { command_disabled_reason(entry) }
+        )
+      end
       actions << LspContextAction.new(
         external_entry.title,
         context_command_shortcut(external_entry, "unbound"),

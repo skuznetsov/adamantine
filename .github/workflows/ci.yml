@@ -81,5 +81,8 @@ jobs:
       - name: Smoke-test selection-scoped Chat proposals in a terminal
         run: env -u OPENAI_API_KEY ruby scripts/smoke_chat_edit_proposals.rb --selection-only /tmp/adamantine
 
+      - name: Smoke-test contextual Chat actions in a terminal
+        run: env -u OPENAI_API_KEY ruby scripts/smoke_chat_context_actions.rb /tmp/adamantine
+
       - name: Smoke-test templates and split views in a terminal
         run: ruby scripts/smoke_template_split.rb /tmp/adamantine

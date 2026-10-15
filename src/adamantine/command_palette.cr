@@ -333,6 +333,8 @@ module Adamantine
              "chat.context", "chat-context", "chatcontext",
              "chat.lua.choose", "chat.lua.clear",
              "chat.settings", "chat-settings", "chatsettings",
+             "chat.explain_selection", "chat-explain-selection", "explain-selection",
+             "chat.propose_fix", "chat-propose-fix", "propose-fix",
              "chat.focus", "chat-focus", "chat.toggle_view", "chat-view",
              "chat.toggle_panel", "chat-panel", "chat.new_conversation", "chat-new",
              "chat.cancel", "chat-cancel",
@@ -460,6 +462,10 @@ module Adamantine
                      chat_cancel_action
                    when "chat.context", "chat-context", "chatcontext"
                      chat_context_action
+                   when "chat.explain_selection", "chat-explain-selection", "explain-selection"
+                     chat_explain_selection_action
+                   when "chat.propose_fix", "chat-propose-fix", "propose-fix"
+                     chat_propose_fix_action
                    when "chat.lua.choose", "chat-lua"
                      open_chat_lua_script_picker
                      true

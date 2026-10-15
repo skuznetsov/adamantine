@@ -25,6 +25,11 @@ module Adamantine
     getter source_coordinates : Tuple(Int32, Int32, Int32, Int32)?
     getter source_selection_epoch : UInt64?
     getter source_relative_path : String?
+    getter view_epoch : UInt64
+    getter editor_group : Tui::TabbedPanel
+    getter group : Int32
+    getter source_reference_id : String?
+    getter source_reference_revision : String?
     getter source_modified : Bool?
     getter lua_entry : LuaScripts::Entry?
     getter lua_source : String?
@@ -39,12 +44,68 @@ module Adamantine
                    @source_reference : EditorToolsController::BufferReference?,
                    @source_coordinates : Tuple(Int32, Int32, Int32, Int32)?,
                    @source_selection_epoch : UInt64?,
-                   source_relative_path : String?, @source_modified : Bool?,
+                   source_relative_path : String?, @view_epoch : UInt64,
+                   @editor_group : Tui::TabbedPanel, @group : Int32,
+                   source_reference_id : String?, source_reference_revision : String?,
+                   @source_modified : Bool?,
                    @lua_entry : LuaScripts::Entry?, lua_source : String?)
       @provider_json = provider_json.dup
       @composer_text = composer_text.dup
       @source_relative_path = source_relative_path.try(&.dup)
+      @source_reference_id = source_reference_id.try(&.dup)
+      @source_reference_revision = source_reference_revision.try(&.dup)
       @lua_source = lua_source.try(&.dup)
+    end
+  end
+
+  # Immutable action-time source fence. The frozen SubmissionContext is the
+  # only source text later reviewed; current editor state is metadata-checked
+  # before opening and approving Send review, never silently recaptured.
+  class ChatContextPreparation
+    getter context : Chat::SubmissionContext
+    getter tool_context : EditorTools::Context
+    getter buffer : OpenBuffer
+    getter editor : EditingTextEditor
+    getter reference : EditorToolsController::BufferReference
+    getter reference_id : String
+    getter reference_revision : String
+    getter coordinates : Tuple(Int32, Int32, Int32, Int32)?
+    getter selection_epoch : UInt64?
+    getter buffer_version : Int32
+    getter relative_path : String
+    getter root_identity : String
+    getter view_epoch : UInt64
+    getter editor_group : Tui::TabbedPanel
+    getter group : Int32
+    getter modified : Bool
+    getter stale : Bool
+
+    def initialize(@context : Chat::SubmissionContext,
+                   @tool_context : EditorTools::Context,
+                   @buffer : OpenBuffer,
+                   @editor : EditingTextEditor,
+                   @reference : EditorToolsController::BufferReference,
+                   reference_id : String, reference_revision : String,
+                   @coordinates : Tuple(Int32, Int32, Int32, Int32)?,
+                   @selection_epoch : UInt64?, @buffer_version : Int32,
+                   relative_path : String, root_identity : String,
+                   @view_epoch : UInt64, @editor_group : Tui::TabbedPanel,
+                   @group : Int32, @modified : Bool, @stale : Bool = false)
+      @reference_id = reference_id.dup
+      @reference_revision = reference_revision.dup
+      @relative_path = relative_path.dup
+      @root_identity = root_identity.dup
+    end
+
+    def with_context(context : Chat::SubmissionContext) : ChatContextPreparation
+      ChatContextPreparation.new(context, @tool_context, @buffer, @editor,
+        @reference, @reference_id, @reference_revision, @coordinates,
+        @selection_epoch, @buffer_version, @relative_path, @root_identity,
+        @view_epoch, @editor_group, @group, @modified, @stale)
+    end
+
+    def mark_stale : Nil
+      @stale = true
     end
   end
 
@@ -73,6 +134,7 @@ module Adamantine
     @chat_settings_index = 0
     @chat_settings_error : String? = nil
     @chat_review_capture : ChatUiReviewCapture? = nil
+    @chat_context_preparation : ChatContextPreparation? = nil
     @chat_review_overlay : Tui::OverlayRenderer? = nil
     @chat_review_scroll = 0
     @chat_review_lines = [] of String
@@ -84,6 +146,159 @@ module Adamantine
 
     def chat_context_action : Bool
       open_chat_context_menu
+      true
+    end
+
+    def chat_explain_selection_action : Bool
+      prepare_chat_context_action(Chat::ContextMode::Selection,
+        "Explain the selected code.")
+    end
+
+    def chat_propose_fix_action : Bool
+      prepare_chat_context_action(Chat::ContextMode::SelectionProposals,
+        "Propose a fix for the selected code.")
+    end
+
+    private def prepare_chat_context_action(mode : Chat::ContextMode,
+                                            prompt : String) : Bool
+      if reason = chat_context_action_unavailable_reason(mode)
+        @status_log.warning(reason)
+        mark_dirty!
+        return false
+      end
+      unless preparation = capture_chat_context_preparation(mode, include_lua_grant: false)
+        reason = chat_context_unavailable_reason(mode) ||
+                 "Editor context changed; select the source again."
+        @status_log.warning(reason)
+        mark_dirty!
+        return false
+      end
+
+      # Commit all action state only after capture succeeds. Existing composer
+      # text and its undo history are intentionally left untouched.
+      @chat_context_preparation = preparation
+      @chat_context_mode = mode
+      clear_chat_lua_script_selection
+      @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
+      composer = @chat_panel.not_nil!.composer
+      composer.insert_text(prompt) if composer.text.empty?
+      chat_focus_action
+      @status_log.info("Chat draft prepared for #{chat_context_header_label(mode)}; review before sending")
+      true
+    rescue
+      @status_log.warning("Chat context action could not prepare a safe draft")
+      mark_dirty!
+      false
+    end
+
+    private def chat_context_action_unavailable_reason(mode : Chat::ContextMode) : String?
+      if reason = chat_context_unavailable_reason(mode)
+        return reason
+      end
+      return "Finish or reject the pending Chat proposal first" if chat_manual_proposal_pending?
+      return "Wait for the current Chat request to finish" if @chat_frontend.try(&.active?)
+      return "Close the Chat send review first" if @chat_review_capture
+      return "Close Chat settings first" if @chat_settings_open
+      return "Cancel the active local Lua script first" if lua_script_active?
+      return "Close the local Lua review first" if lua_script_review_active?
+      return "Wait for the Lua worker to finish" if lua_execution_busy?
+      mode_now = active_input_mode
+      allowed = mode_now.normal? || mode_now.command_palette? || mode_now.context_menu?
+      return "Close the active modal before preparing a Chat action" unless allowed
+      nil
+    rescue
+      "Chat context action is unavailable"
+    end
+
+    private def chat_manual_proposal_pending? : Bool
+      !@chat_edit_staged_proposal.nil? || @lsp_popup.chat_proposal_open?
+    end
+
+    def chat_context_summary : String
+      preparation = @chat_context_preparation
+      mode = preparation.try(&.context.mode) || @chat_context_mode
+      mode_label = chat_context_header_label(mode)
+      unavailable = !preparation && !mode.none?
+      stale = preparation && (preparation.not_nil!.stale || chat_context_preparation_cheaply_stale?(preparation.not_nil!))
+      state = if unavailable
+                " · UNAVAILABLE"
+              elsif stale
+                " · STALE"
+              else
+                ""
+              end
+      script = chat_context_summary_component(chat_lua_selected_entry.try(&.name) || "None", 32)
+      details = if mode.none? || !preparation
+                  ""
+                else
+                  context = preparation.not_nil!.context
+                  path = context.source_path || preparation.not_nil!.relative_path
+                  range = context.source_range
+                  range_text = range.try do |value|
+                    "#{value.start_line}:#{value.start_column}–#{value.end_line}:#{value.end_column}"
+                  end
+                  path_text = chat_context_summary_component(path, 96)
+                  range_suffix = range_text ? " · #{range_text.not_nil!}" : ""
+                  "#{range_suffix} · #{path_text}"
+                end
+      summary = "#{mode_label}#{state} · Lua:#{script}#{details}"
+      Tui::Unicode.truncate(summary, 200)
+    rescue
+      "#{chat_context_header_label(@chat_context_mode)} · Lua:None · STALE"
+    end
+
+    private def chat_context_summary_component(value : String, max_codepoints : Int32) : String
+      bounded = String.build do |output|
+        count = 0
+        value.each_char do |char|
+          break if count >= max_codepoints
+          output << char
+          count += 1
+        end
+      end
+      chat_safe_display(bounded).strip
+    end
+
+    private def update_chat_context_preparation_lua_selection(entry : LuaScripts::Entry?) : Bool
+      preparation = @chat_context_preparation
+      return false unless preparation
+      source = preparation.not_nil!.context
+      grant = if selected = entry
+                Chat::LuaScriptGrant.new(selected.id, selected.name, selected.digest,
+                  chat_lua_effective_capabilities(selected, source.mode))
+              end
+      context = Chat::SubmissionContext.new(source.mode, source.label, source.text,
+        source.buffer_id, source.revision, grant,
+        source_path: source.source_path, source_range: source.source_range)
+      @chat_context_preparation = preparation.not_nil!.with_context(context)
+      true
+    rescue
+      false
+    end
+
+    private def clear_chat_context_preparation_for_new_conversation : Nil
+      clear_chat_lua_script_selection
+      @chat_context_preparation = nil
+      @chat_context_mode = Chat::ContextMode::None
+      @chat_panel.not_nil!.context_label = "None"
+    end
+
+    private def chat_context_preparation_cheaply_stale?(preparation : ChatContextPreparation) : Bool
+      return true unless @editor_tools_epoch == preparation.tool_context.epoch
+      return true unless @chat_edit_view_epoch == preparation.view_epoch
+      return true unless @active_editor_group == preparation.group
+      return true unless active_editor_tabs.same?(preparation.editor_group)
+      return true unless active_buffer_internal.try(&.same?(preparation.buffer))
+      return true unless active_editor_internal.try(&.same?(preparation.editor))
+      return true unless preparation.buffer.version == preparation.buffer_version
+      return true unless preparation.buffer.views.any? { |view| view.same?(preparation.editor) }
+      if preparation.context.mode.selection? || preparation.context.mode.selection_proposals?
+        return true if preparation.editor.chat_selection_epoch_exhausted?
+        return true unless preparation.editor.chat_selection_epoch == preparation.selection_epoch
+        return true unless preparation.editor.chat_selection_coordinates == preparation.coordinates
+      end
+      false
+    rescue
       true
     end
 
@@ -139,8 +354,9 @@ module Adamantine
     end
 
     private def choose_chat_context(mode : Chat::ContextMode) : Nil
-      clear_chat_lua_script_selection unless mode.tool_context?
       if mode.none?
+        clear_chat_lua_script_selection
+        @chat_context_preparation = nil
         @chat_context_mode = mode
         @chat_panel.not_nil!.context_label = "None"
         @status_log.info("Chat context set to None for the next accepted send")
@@ -150,6 +366,12 @@ module Adamantine
         @status_log.warning(reason)
         return
       end
+      unless preparation = capture_chat_context_preparation(mode, include_lua_grant: false)
+        @status_log.warning("Editor context changed; choose Chat context again")
+        return
+      end
+      clear_chat_lua_script_selection
+      @chat_context_preparation = preparation
       @chat_context_mode = mode
       @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
       @status_log.info("Chat context set to #{chat_context_header_label(mode)} for the next accepted send")
@@ -209,13 +431,53 @@ module Adamantine
       nil
     end
 
-    private def capture_chat_snapshot(mode : Chat::ContextMode) : NamedTuple(
+    private def capture_chat_context_preparation(
+      mode : Chat::ContextMode,
+      include_lua_grant : Bool = true,
+    ) : ChatContextPreparation?
+      snapshot = capture_chat_snapshot(mode, include_lua_grant)
+      return unless snapshot
+      source = snapshot.not_nil!
+      buffer = source[:buffer]
+      editor = source[:editor].try(&.as?(EditingTextEditor))
+      reference = source[:reference]
+      tool_context = source[:tool_context]
+      return unless buffer && editor && reference && tool_context
+      return if editor.not_nil!.chat_selection_epoch_exhausted? &&
+                (mode.selection? || mode.selection_proposals?)
+      relative_path = source[:context].source_path
+      return unless relative_path
+      ChatContextPreparation.new(
+        source[:context],
+        tool_context.not_nil!,
+        buffer.not_nil!,
+        editor.not_nil!,
+        reference.not_nil!,
+        reference.not_nil!.id,
+        reference.not_nil!.revision,
+        source[:coordinates],
+        source[:selection_epoch],
+        buffer.not_nil!.version,
+        relative_path.not_nil!,
+        chat_root_identity(tool_context),
+        @chat_edit_view_epoch,
+        active_editor_tabs,
+        @active_editor_group,
+        editor.not_nil!.modified?
+      )
+    rescue
+      nil
+    end
+
+    private def capture_chat_snapshot(mode : Chat::ContextMode,
+                                      include_lua_grant : Bool = true) : NamedTuple(
       context: Chat::SubmissionContext,
       tool_context: EditorTools::Context?,
       buffer: OpenBuffer?,
       editor: Tui::TextEditor?,
       reference: EditorToolsController::BufferReference?,
       coordinates: Tuple(Int32, Int32, Int32, Int32)?,
+      selection_epoch: UInt64?,
     )?
       unless mode.none?
         buffer = active_buffer_internal
@@ -232,6 +494,10 @@ module Adamantine
         source_range = coordinates.try do |value|
           Chat::SourceRange.new(value[0] + 1, value[1], value[2] + 1, value[3])
         end
+        selection_epoch = if mode.selection? || mode.selection_proposals?
+                            return if editing.not_nil!.chat_selection_epoch_exhausted?
+                            editing.not_nil!.chat_selection_epoch
+                          end
         canonical = canonical_editor_tool_file(buffer.not_nil!.path, tool_context.not_nil!)
         source_path = canonical.try { |path| editor_tools_relative_path(path, tool_context.not_nil!) }
         return unless source_path
@@ -258,26 +524,28 @@ module Adamantine
                 else                            "Buffer read tools"
                 end
         snapshot = Chat::SubmissionContext.new(mode, label, text,
-          reference.id, reference.revision, chat_lua_grant(mode),
+          reference.id, reference.revision, include_lua_grant ? chat_lua_grant(mode) : nil,
           source_path: source_path.not_nil!, source_range: source_range)
         return {
-          context:      snapshot,
-          tool_context: tool_context,
-          buffer:       buffer,
-          editor:       editor,
-          reference:    reference,
-          coordinates:  coordinates,
+          context:         snapshot,
+          tool_context:    tool_context,
+          buffer:          buffer,
+          editor:          editor,
+          reference:       reference,
+          coordinates:     coordinates,
+          selection_epoch: selection_epoch,
         }
       end
 
       tool_context = editor_tools_current_context
       {
-        context:      Chat::SubmissionContext.none,
-        tool_context: tool_context,
-        buffer:       nil,
-        editor:       nil,
-        reference:    nil,
-        coordinates:  nil,
+        context:         Chat::SubmissionContext.none,
+        tool_context:    tool_context,
+        buffer:          nil,
+        editor:          nil,
+        reference:       nil,
+        coordinates:     nil,
+        selection_epoch: nil,
       }
     rescue
       nil
@@ -445,9 +713,14 @@ module Adamantine
       return false unless chat_external_transport?
       return true if @chat_review_capture
       unless capture = build_chat_review_capture
-        reason = @chat_frontend.try(&.review_unavailable_reason) ||
-                 chat_context_unavailable_reason(@chat_context_mode) ||
-                 "Editor context changed; choose Chat context again or select None."
+        preparation = @chat_context_preparation
+        reason = if preparation.try(&.stale)
+                   "Chat context is stale; choose Chat context again."
+                 else
+                   @chat_frontend.try(&.review_unavailable_reason) ||
+                     chat_context_unavailable_reason(@chat_context_mode) ||
+                     "Editor context changed; choose Chat context again or select None."
+                 end
         @status_log.warning(reason)
         mark_dirty!
         return false
@@ -468,7 +741,29 @@ module Adamantine
       panel = @chat_panel
       frontend = @chat_frontend
       return unless panel && frontend && frontend.external?
-      snapshot = capture_chat_snapshot(@chat_context_mode)
+      preparation = @chat_context_preparation
+      snapshot = if preparation
+                   frozen = preparation.not_nil!
+                   unless chat_context_preparation_current?(frozen)
+                     frozen.mark_stale
+                     return
+                   end
+                   {
+                     context:         frozen.context,
+                     tool_context:    frozen.tool_context,
+                     buffer:          frozen.buffer,
+                     editor:          frozen.editor,
+                     reference:       frozen.reference,
+                     coordinates:     frozen.coordinates,
+                     selection_epoch: frozen.selection_epoch,
+                   }
+                 elsif @chat_context_mode.none?
+                   capture_chat_snapshot(Chat::ContextMode::None)
+                 else
+                   # Explicit file contexts must have an action-time receipt.
+                   # Never repair a missing fence by retargeting current input.
+                   nil
+                 end
       return unless snapshot
       request = frontend.review_request(snapshot.not_nil![:context])
       return unless request
@@ -481,20 +776,21 @@ module Adamantine
       )
       source_buffer = snapshot.not_nil![:buffer]
       source_editor = snapshot.not_nil![:editor]
-      source_selection_epoch = if @chat_context_mode.selection? || @chat_context_mode.selection_proposals?
-                                 selection_editor = source_editor.try(&.as?(EditingTextEditor))
-                                 return unless selection_editor && !selection_editor.not_nil!.chat_selection_epoch_exhausted?
-                                 selection_editor.not_nil!.chat_selection_epoch
-                               end
+      source_selection_epoch = snapshot.not_nil![:selection_epoch]
       tool_context = snapshot.not_nil![:tool_context]
-      source_relative_path = if source_buffer && tool_context
+      source_relative_path = if preparation
+                               preparation.not_nil!.relative_path
+                             elsif source_buffer && tool_context
                                canonical = canonical_editor_tool_file(source_buffer.not_nil!.path, tool_context.not_nil!)
                                canonical.try { |path| editor_tools_relative_path(path, tool_context.not_nil!) }
                              else
                                nil
                              end
-      return if !@chat_context_mode.none? && source_relative_path.nil?
-      return if !@chat_context_mode.none? && request.not_nil!.context.source_path != source_relative_path
+      return if !request.not_nil!.context.mode.none? && source_relative_path.nil?
+      return if !request.not_nil!.context.mode.none? && request.not_nil!.context.source_path != source_relative_path
+      source_reference = snapshot.not_nil![:reference]
+      source_reference_id = preparation.try(&.reference_id) || source_reference.try(&.id)
+      source_reference_revision = preparation.try(&.reference_revision) || source_reference.try(&.revision)
       ChatUiReviewCapture.new(
         approval,
         @chat_provider_config.to_json,
@@ -511,12 +807,61 @@ module Adamantine
         snapshot.not_nil![:coordinates],
         source_selection_epoch,
         source_relative_path,
+        preparation.try(&.view_epoch) || 0_u64,
+        preparation.try(&.editor_group) || active_editor_tabs,
+        preparation.try(&.group) || @active_editor_group,
+        source_reference_id,
+        source_reference_revision,
         source_editor.try(&.modified?),
         chat_lua_selected_entry,
         chat_lua_selected_entry.try(&.source)
       )
     rescue
       nil
+    end
+
+    private def chat_context_preparation_current?(preparation : ChatContextPreparation) : Bool
+      return false if preparation.stale
+      return false unless @chat_edit_view_epoch == preparation.view_epoch
+      return false unless @active_editor_group == preparation.group
+      return false unless active_editor_tabs.same?(preparation.editor_group)
+      return false unless active_buffer_internal.try(&.same?(preparation.buffer))
+      return false unless active_editor_internal.try(&.same?(preparation.editor))
+      return false unless preparation.buffer.version == preparation.buffer_version
+      return false if preparation.buffer.version == Int32::MAX
+      return false unless preparation.buffer.views.any? { |view| view.same?(preparation.editor) }
+      return false unless preparation.editor.document.same?(preparation.buffer.editor.document)
+      return false unless @document_session.open_buffers[preparation.buffer.path.to_s]?.try(&.same?(preparation.buffer))
+      return false unless preparation.editor.modified? == preparation.modified
+
+      current_root = editor_tools_current_context
+      return false unless current_root == preparation.tool_context
+      return false unless chat_root_identity(current_root) == preparation.root_identity
+      canonical = canonical_editor_tool_file(preparation.buffer.path, current_root)
+      relative = canonical.try { |path| editor_tools_relative_path(path, current_root) }
+      return false unless relative == preparation.relative_path
+
+      reference = editor_tool_buffer_reference(preparation.buffer)
+      return false unless reference.same?(preparation.reference)
+      reference.refresh_revision!
+      return false unless reference.id == preparation.reference_id
+      return false unless reference.revision == preparation.reference_revision
+      return false unless preparation.context.buffer_id == preparation.reference_id
+      return false unless preparation.context.revision == preparation.reference_revision
+
+      if preparation.context.mode.selection? || preparation.context.mode.selection_proposals?
+        return false if preparation.editor.chat_selection_epoch_exhausted?
+        return false unless preparation.editor.chat_selection_epoch == preparation.selection_epoch
+        coordinates = preparation.editor.chat_selection_coordinates
+        return false unless coordinates == preparation.coordinates
+        current_range = coordinates.try do |value|
+          Chat::SourceRange.new(value[0] + 1, value[1], value[2] + 1, value[3])
+        end
+        return false unless current_range == preparation.context.source_range
+      end
+      true
+    rescue
+      false
     end
 
     private def chat_root_identity(context : EditorTools::Context?) : String
@@ -579,6 +924,7 @@ module Adamantine
       close_chat_send_review
       if submitted
         @chat_lua_selected_entry = nil
+        @chat_context_preparation = nil
         @chat_context_mode = Chat::ContextMode::None
         @chat_panel.not_nil!.context_label = "None"
       else
@@ -604,6 +950,11 @@ module Adamantine
       return false unless captured.composer_selection == current.composer_selection
       return false unless same_optional_object?(captured.source_buffer, current.source_buffer)
       return false unless same_optional_object?(captured.source_editor, current.source_editor)
+      if captured.source_buffer
+        return false unless captured.view_epoch == current.view_epoch
+        return false unless captured.group == current.group
+        return false unless captured.editor_group.same?(current.editor_group)
+      end
       return false unless captured.source_version == current.source_version
       return false unless captured.source_relative_path == current.source_relative_path
       return false unless captured.source_modified == current.source_modified
@@ -614,9 +965,13 @@ module Adamantine
       captured_ref = captured.source_reference
       current_ref = current.source_reference
       return false unless same_optional_object?(captured_ref, current_ref)
+      return false unless captured.source_reference_id == current.source_reference_id
+      return false unless captured.source_reference_revision == current.source_reference_revision
       if captured_ref && current_ref
-        return false unless captured_ref.not_nil!.id == current_ref.not_nil!.id
-        return false unless captured_ref.not_nil!.revision == current_ref.not_nil!.revision
+        return false unless captured.source_reference_id == captured_ref.not_nil!.id
+        return false unless captured.source_reference_revision == captured_ref.not_nil!.revision
+        return false unless current.source_reference_id == current_ref.not_nil!.id
+        return false unless current.source_reference_revision == current_ref.not_nil!.revision
       end
       true
     end

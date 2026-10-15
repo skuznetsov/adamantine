@@ -124,7 +124,14 @@ describe "context action catalog" do
         "Show diagnostics",
         "Code actions",
       ])
-      labels[-4, 4].should eq(["Format document", "Rename symbol", "Quick fix", "Review external changes"])
+      labels[-6, 6].should eq([
+        "Format document",
+        "Rename symbol",
+        "Quick fix",
+        "Explain selection in Chat",
+        "Propose fix for selection in Chat",
+        "Review external changes",
+      ])
       app.context_menu_shortcuts[0].should eq("global: ctrl+f")
       app.context_menu_shortcuts[1].should eq("command: ?")
       app.context_menu_shortcuts[2].should eq("global: alt+f / option+f / ctrl+shift+f")

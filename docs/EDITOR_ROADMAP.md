@@ -10,9 +10,12 @@ export, debugger execution, paid-provider use or automatic edits.
    Lua, preserving selection and manual review. Full gate: 1,719 examples;
    Root's independent focused gate: 147; fresh release and real-Lua/Unicode
    proposal PTYs passed. See [the contract and falsifiers](CHAT_READ_RANGES_FRONTIER.md).
-2. **Next:** contextual Chat actions: explain selection, propose a repair, and
-   make the selected context/script visible without widening permissions.
-3. Explicit project navigation: find/open files and focus existing buffers;
+2. **Verified locally:** contextual Chat actions prepare explain/fix drafts
+   without sending, freeze source/selection intent, and show bounded context/Lua
+   status. Full gate: 1,752 examples; Root's focused gate: 270; fresh release
+   and seven runtime/inspector checks passed. Manual review and no autosave
+   remain. See [the contract and falsifiers](CHAT_CONTEXT_ACTIONS_FRONTIER.md).
+3. **Next:** explicit project navigation: find/open files and focus existing buffers;
    reading another file requires a separate reviewed scope.
 4. Debugging assistance: reviewed inert stack/variable snapshots first;
    confirmed execution controls only through a separate frontier.

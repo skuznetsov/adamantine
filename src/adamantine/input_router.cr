@@ -116,6 +116,40 @@ module Adamantine
 
     private def key_mode_routes : Array(KeyModeRoute)
       [
+        # Guard F1 before opening the command palette: it closes an LSP popup,
+        # which would revoke a staged Chat proposal before the user can review
+        # it. A turn receipt without a staged candidate is not a proposal and
+        # must not block discovery. Quick Actions are guarded at dispatch so a
+        # remapped Escape still reaches the popup's cancel route first.
+        KeyModeRoute.new(
+          "chat_proposal_discovery_guard",
+          ->(inner_event : Tui::KeyEvent) {
+            chat_manual_proposal_pending? && action_pressed?("app.command_palette", inner_event)
+          },
+          ->(inner_event : Tui::KeyEvent) {
+            if @lsp_popup.chat_proposal_open?
+              # A user may remap F1 to a modal control such as Escape, Enter,
+              # or navigation. Keep proposal-preview ownership ahead of
+              # discovery, and let its normal handler interpret that key.
+              handle_chat_proposal_preview_input(inner_event)
+            elsif !@chat_edit_staged_proposal.nil? && @chat_frontend.try(&.active?) == true &&
+                  ((current_key_context.chat? && inner_event.key == Tui::Key::Escape) ||
+                   action_pressed?("chat.cancel", inner_event))
+              # During proposal generation, a remapped discovery key may also
+              # be Chat's Escape fallback or explicit cancel action. Preserve
+              # the same cancellation route that would normally own the key.
+              if current_key_context.chat? && inner_event.key == Tui::Key::Escape
+                chat_escape_action
+              else
+                chat_cancel_action
+              end
+            else
+              @status_log.warning("Finish or reject the pending Chat proposal before opening actions")
+              mark_dirty!
+              true
+            end
+          },
+        ),
         KeyModeRoute.new(
           "command_palette_active",
           ->(_event : Tui::KeyEvent) { command_palette_active? },
@@ -350,6 +384,11 @@ module Adamantine
     end
 
     private def open_quick_actions_action : Bool
+      if chat_manual_proposal_pending?
+        @status_log.warning("Finish or reject the pending Chat proposal before opening actions")
+        mark_dirty!
+        return true
+      end
       open_quick_actions_menu
       true
     end

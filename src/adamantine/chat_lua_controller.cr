@@ -96,6 +96,12 @@ module Adamantine
         mark_dirty!
         return
       end
+      unless preparation = capture_chat_context_preparation(mode)
+        @status_log.warning("Editor context changed; choose Chat context again")
+        mark_dirty!
+        return
+      end
+      @chat_context_preparation = preparation
       @chat_context_mode = mode
       @chat_panel.not_nil!.context_label = chat_context_header_label(mode)
       @status_log.info("Chat context set to #{chat_context_header_label(mode)}; choose one Lua script for the next reviewed send")
@@ -115,17 +121,24 @@ module Adamantine
         mark_dirty!
         return
       end
+      unless update_chat_context_preparation_lua_selection(entry.not_nil!)
+        @status_log.warning("Choose Chat context again before selecting a Lua script")
+        mark_dirty!
+        return
+      end
       @chat_lua_selected_entry = entry
       @status_log.info("Chat Lua script selected for the next turn: #{entry.name} [#{entry.digest[0, 12]}]")
       mark_dirty!
     end
 
     private def clear_chat_lua_script_selection : Nil
-      return unless @chat_lua_selected_entry
-      previous = @chat_lua_selected_entry.not_nil!
+      previous = @chat_lua_selected_entry
       @chat_lua_selected_entry = nil
-      @status_log.info("Chat Lua script selection cleared: #{previous.name}")
-      mark_dirty!
+      update_chat_context_preparation_lua_selection(nil)
+      if previous
+        @status_log.info("Chat Lua script selection cleared: #{previous.not_nil!.name}")
+        mark_dirty!
+      end
     end
 
     private def chat_lua_selection_unavailable_reason : String?

@@ -963,13 +963,11 @@ describe "CHAT-3 App proposal lifetime adversaries" do
       app.chat_focus_action.should be_true
       app.chat_panel.composer.text = "keep this draft after exhausted source version"
       app.chat_submit_action.should be_true
-      app.review_active_public?.should be_true
-
-      app.on_capture(Tui::KeyEvent.new('y')).should be_true
       app.review_active_public?.should be_false
       transport.requests.should be_empty
       app.chat_panel.composer.text.should eq("keep this draft after exhausted source version")
-      app.status_text_public.should contain("Chat provider could not start the approved request")
+      app.chat_context_summary.should contain("STALE")
+      app.status_text_public.should contain("Chat context is stale; choose Chat context again.")
       app.editor_public(source).text.should eq(original)
       File.read(source).should eq(original)
     end

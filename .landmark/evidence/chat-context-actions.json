@@ -1,0 +1,242 @@
+{
+  "id": "adamantine-chat-context-actions",
+  "date": "2026-10-15",
+  "claim": {
+    "level": "VERIFIED",
+    "scope": "F1 and existing reachable Quick Actions prepare explain/fix selection drafts without sending; source/view/root/selection intent is frozen before Send review; a bounded safe context/Lua summary remains advisory. Chat manual preview and staged-generation cancellation controls retain ownership.",
+    "excluded": [
+      "New workspace read/navigation/debugger authority, whole-file fallback, raw Lua eval, autorun, automatic Send/accept/save or a deferred proposal queue",
+      "Paid provider calls, live-model quality, remote Linux/macOS CI or native Linux execution",
+      "Focus-independent Quick Actions, changed unrelated LSP/Lua-preview discovery, universal terminal-width correctness, a full pinned-TUI green claim or OS/RSS sandboxing"
+    ]
+  },
+  "source": {
+    "baseline_commit": "f85a7b32d05ba2427e41952474b2af33aff0874a",
+    "branch": "codex/chat-context-actions",
+    "state": "Final executable changes before the atomic local feature commit. Full and independent focused gates plus a freshly rebuilt release cover these production/spec seals. Documentation and this packet are outside executable seals.",
+    "seal_algorithm": "SHA256 over sorted unique repository-relative regular-file path, NUL, lowercase SHA256(file), NUL.",
+    "production": {
+      "paths": [
+        "src/**/*"
+      ],
+      "file_count": 115,
+      "sha256": "52de9abaa0b9f16d5fa8b52988f7a9eb80c3519f68ac06c13e50eef690ca2c97"
+    },
+    "editor_specs": {
+      "paths": [
+        "spec/**/*"
+      ],
+      "file_count": 203,
+      "sha256": "3b91679148d83befbfc0ce5b6a6549c02823b96c470dab54000cc5242800ae7c"
+    },
+    "verification_inputs": {
+      "paths": [
+        "spec/**/*",
+        "scripts/**/*",
+        "examples/luna_lua_demo/src/**/*",
+        "examples/luna_lua_demo/spec/**/*",
+        "examples/luna_lua_demo/config/**/*",
+        "shard.yml",
+        "shard.lock",
+        ".github/workflows/ci.yml"
+      ],
+      "file_count": 260,
+      "sha256": "b7d0b27b2c8572043158ac489d1effa2b3eaae8d9e0b8b4f2e41956e60949395"
+    },
+    "tui_source_and_specs": {
+      "paths": [
+        "lib/crystal_tui/src/**/*",
+        "lib/crystal_tui/spec/**/*"
+      ],
+      "file_count": 129,
+      "pin_from_shard_lock": "7ca26fd559cf8c05e5b4ed924e7c691fabb66e43",
+      "sha256": "f8efbc4fb479e8ffaf615e074e1566e07a1b2be754be099cda374c5673066a2f",
+      "status": "Unchanged; no separate full-library green claim."
+    },
+    "excluded_user_makefile": {
+      "working_file_sha256": "a4299b908cf1ee23c0eb6ce2627f61b156b5044f4bd31f4693f8a14ddfffe111",
+      "status": "Preserved byte-for-byte and excluded from staging. No make release or global installation."
+    },
+    "unchanged_manifests": {
+      "shard.yml": "13a2b21a701ed32c71506b983fd7fa388aa291288482d691300bed4c34b70f55",
+      "shard.lock": "c409b118433dc3b8bd023d7b36ea9fcc9d718efb504591f24a2e6f268ebd794a"
+    }
+  },
+  "environment": {
+    "crystal": "1.21.0",
+    "llvm": "22.1.8",
+    "target": "aarch64-apple-darwin25.6.0",
+    "lua": "Explicit trusted session-local Lua 5.4.9 library built with the existing pinned-hash helper",
+    "private_root": "/private/tmp/adamantine-chat-actions.glvOGv",
+    "isolation": "OPENAI_API_KEY unset; private {} config, empty legacy config, private compiler cache and explicit worker/library for Crystal gates. PTYs use private synthetic projects/configs, literal-loopback fake providers and owned child processes."
+  },
+  "artifacts": [
+    {
+      "kind": "Fresh production release and Root's Lua worker",
+      "path": "/private/tmp/adamantine-chat-actions.glvOGv/adamantine-release",
+      "sha256": "b55f849bcbed0ad3ece3cb19b73a25476a7ea6cf2488a087464d1f2a3b8f5350"
+    },
+    {
+      "kind": "Explicit trusted Lua library",
+      "path": "/private/tmp/adamantine-chat-actions.glvOGv/lua/lua-5.4.9.8wiQDP/liblua54.dylib",
+      "sha256": "45b4e05bce9946c868fb6783d2fa3d2df191eb22439f352505fedfbb5f71fe52"
+    }
+  ],
+  "verification": {
+    "executor": "Luna Max implemented runtime/tests/PTY support and executed red/focused/aggregate gates. Root inspected the source/tests and independently executed final focused, release, real-Lua, PTY and harness checks. Same-lineage hostile review is correlated, not independent model proof.",
+    "command_environment": "For Crystal gates: env -u OPENAI_API_KEY ADAMANTINE_CONFIG=/private/tmp/adamantine-chat-actions.glvOGv/no-config.json CRYSTAL_EDITOR_CONFIG= CRYSTAL_CACHE_DIR=/private/tmp/adamantine-chat-actions.glvOGv/cache ADAMANTINE_LUA_WORKER=/private/tmp/adamantine-chat-actions.glvOGv/adamantine-worker ADAMANTINE_LUA_LIBRARY=/private/tmp/adamantine-chat-actions.glvOGv/lua/lua-5.4.9.8wiQDP/liblua54.dylib. Root focused gate instead uses the fresh adamantine-release as worker. Runtime Ruby commands unset OPENAI_API_KEY.",
+    "commands": [
+      {
+        "command": "make ci ADAMANTINE_BIN=/private/tmp/adamantine-chat-actions.glvOGv/adamantine-worker",
+        "executor": "Luna Max",
+        "result": "PASS exit 0: format, shards check, worker build and 1752 examples, 0 failures/errors/pending, real Lua enabled."
+      },
+      {
+        "command": "crystal spec spec/chat_context_actions_spec.cr spec/context_actions_catalog_spec.cr spec/input_router_spec.cr spec/command_palette_spec.cr spec/command_palette_authority_spec.cr spec/chat_panel_spec.cr spec/chat_provider_ui_spec.cr spec/chat_provider_transport_spec.cr spec/chat_provider_adversary_spec.cr spec/chat_edit_app_spec.cr spec/chat_edit_protocol_spec.cr spec/chat_edit_adversary_spec.cr spec/editor_tools_app_spec.cr spec/editor_tools_protocol_spec.cr spec/editor_tools_root_lifetime_spec.cr spec/chat_lua_app_spec.cr spec/lua_script_app_spec.cr --error-trace --link-flags=-fuse-ld=/usr/bin/ld",
+        "executor": "Root",
+        "result": "PASS exit 0: 270 examples, 0 failures/errors/pending, fresh-release real Lua worker/library; four existing debugger Time.monotonic warnings."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY CRYSTAL_CACHE_DIR=/private/tmp/adamantine-chat-actions.glvOGv/cache crystal build src/adamantine.cr --release --link-flags=-fuse-ld=/usr/bin/ld -o /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release",
+        "executor": "Root",
+        "result": "PASS exit 0; four existing debugger Time.monotonic deprecation warnings remain."
+      },
+      {
+        "command": "/private/tmp/adamantine-chat-actions.glvOGv/adamantine-release --help",
+        "executor": "Root",
+        "result": "PASS exit 0."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY ruby scripts/smoke_chat_context_actions.rb /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release",
+        "executor": "Root",
+        "result": "PASS exit 0: real F1/Quick Actions discovery, no request before approved Send, exact selected fragment/path/range, ABA refusal with actual warning and unchanged draft, explicit rebind, reject/accept/one Undo, unchanged disk. Exactly five synthetic loopback requests; no glyph normalization."
+      },
+      {
+        "commands": [
+          "env -u OPENAI_API_KEY ruby scripts/smoke_chat_edit_proposals.rb /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release",
+          "env -u OPENAI_API_KEY ruby scripts/smoke_chat_edit_proposals.rb --selection-only /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release"
+        ],
+        "executor": "Root",
+        "result": "Both PASS exit 0: whole-file and selected-scope reads/proposals stay gated; successful completion and manual acceptance required, rejection/revocation preserve source, acceptance is one Undo and unsaved."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY ruby scripts/smoke_chat_lua.rb --editor-bin /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release --library-path /private/tmp/adamantine-chat-actions.glvOGv/lua/lua-5.4.9.8wiQDP/liblua54.dylib",
+        "executor": "Root",
+        "result": "PASS exit 0 on unchanged smoke after the routing fix: actual Lua result/provider flow, completion/reap/manual gates, failure/cancel refusal, F1 during a non-cooperative child, first Escape closes palette and second Escape cancels/reaps."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY ruby scripts/smoke_lua_scripts.rb --editor-bin /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release --library-path /private/tmp/adamantine-chat-actions.glvOGv/lua/lua-5.4.9.8wiQDP/liblua54.dylib",
+        "executor": "Root",
+        "result": "PASS exit 0: real Lua runtime, no autorun, reviewed source, denied missing grants, runaway/finalizer cancellation and reap, manual preview/reject/accept/one Undo, no save."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY ruby scripts/smoke_template_split.rb /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release",
+        "executor": "Root",
+        "result": "PASS exit 0: two groups, template routing, modal isolation and unchanged disk."
+      },
+      {
+        "command": "env -u OPENAI_API_KEY ruby scripts/test_luna_lua_inspector.rb --editor-bin /private/tmp/adamantine-chat-actions.glvOGv/adamantine-release --library-path /private/tmp/adamantine-chat-actions.glvOGv/lua/lua-5.4.9.8wiQDP/liblua54.dylib",
+        "executor": "Root",
+        "result": "PASS exit 0: 9 runs, 503 assertions, 0 failures/errors/skips."
+      },
+      {
+        "commands": [
+          "env -u OPENAI_API_KEY ruby scripts/test_demo_chat_lua.rb",
+          "env -u OPENAI_API_KEY ruby scripts/test_smoke_chat_lua.rb",
+          "env -u OPENAI_API_KEY ruby scripts/test_debugger_fixture_exit.rb"
+        ],
+        "executor": "Root",
+        "result": "All PASS exit 0: 18/56, 6/21 and 6/163 runs/assertions respectively, no failures/errors/skips. Existing unrelated Ruby extension warnings remain."
+      },
+      {
+        "commands": [
+          "crystal tool format --check src spec scripts/check_luna_lua_pagination.cr examples/luna_lua_demo/src examples/luna_lua_demo/spec",
+          "shards check",
+          "ruby -c scripts/smoke_chat_context_actions.rb",
+          "git diff --check"
+        ],
+        "executor": "Root",
+        "result": "All PASS exit 0 on final executable inputs."
+      },
+      {
+        "command": "Ruby YAML parse of .github/workflows/ci.yml",
+        "executor": "Root",
+        "result": "PASS: existing ubuntu-latest/macos-latest check-job matrix contains the exact keyless contextual-action PTY command. This checks wiring, not remote CI execution."
+      }
+    ],
+    "protected_makefile_preflight": {
+      "working_file_result": "Observed 6 runs, 62 assertions, 1 failure in scripts/test_build_dependencies.rb because the user-added release copy requires an actual stub-produced binary. Unrelated pre-existing dirty change, not altered or staged.",
+      "tracked_file_sha256": "c803f0bd06403954ab08c0f55c912f563e2cce2934e9f29b2904adcff6dc15c2",
+      "command": "ruby -e 'require \"./scripts/test_build_dependencies\"; BuildDependenciesTest.send(:remove_const,:MAKEFILE); BuildDependenciesTest.const_set(:MAKEFILE,\"/private/tmp/adamantine-chat-actions.glvOGv/tracked-Makefile\")'",
+      "committed_scope_result": "PASS exit 0: 6 runs, 77 assertions, 0 failures/errors/skips against an exact isolated HEAD Makefile snapshot. No install operation."
+    },
+    "packet_validation": "Root JSON/path/hash fallback checks declared executable seals, artifacts before cleanup, exact allowed/changed paths, exclusions and local documentation links. No packet-template/graph validator is available; structural validity is not behavioral proof."
+  },
+  "adversary": {
+    "verdict": "ROBUST within the declared local contextual-action, frozen-intent and Chat-routing boundary, supported by final executed gates.",
+    "red_to_green": [
+      "Initial Explain action test observed None instead of read-only Selection before implementation.",
+      "Action-time ABA/view/root/ref scalar and Lua-grant audits led to frozen identities/epochs, explicit rebind, capture-before-mutation, generic-scope Lua clearing and New-conversation clearing. Tests inspect actual requests and no-request refusals.",
+      "Real pending-preview F1 could close the proposal; discovery is guarded before palette transition. Quick Actions guard moved to dispatch so remapped Escape can reject. Palette remapped Escape/Enter initially stole preview controls; delegation to the existing preview handler now preserves them.",
+      "Root's unchanged real Chat-Lua PTY failed: a receipt-only active turn was mistaken for a manual proposal, so F1 was consumed and Focus Chat entered the composer. The pending predicate now means staged candidate/open preview only. New unit tests cover receipt-only F1/Quick Actions and staged-generation palette-Escape cancellation; the unchanged real-worker PTY now passes both Escape steps.",
+      "The added 32-case unit run initially included an incorrect fixture expectation that accepted Send retained BufferTools; it correctly resets to None. That assertion was corrected separately from the actual Quick Actions/staged-cancellation behavioral reds."
+    ],
+    "observer_correction": "A new PTY helper initially selected a different fuzzy-ranked Focus command and once observed a torn redraw. It now requires a stable exact selected title/action and a real changed non-null row before navigation. The runtime Focus editor route passed an exact App test. Root's separate unchanged Chat-Lua failure above was a real routing regression, not dismissed as an observer race.",
+    "preserved_completion_policy": "A candidate arriving while another discovery modal is already open may be discarded at completion with an explicit conflict warning, preserving source/disk. Existing CHAT_EDIT_FRONTIER.md and modal-conflict tests define this fail-closed policy; no deferred queue or silent modal replacement is claimed.",
+    "residual": "Local macOS/trusted Lua/synthetic-loopback evidence. No remote CI, native Linux, general model-quality, focus-independent Quick Actions or unrelated legacy-preview guarantee. Root source inspection plus tests is independent execution, while same-lineage model review remains correlated."
+  },
+  "boundaries": {
+    "risk": "CAUTION: selection/disclosure intent crosses action, draft, modal and Send-review lifetimes.",
+    "authority": "User-approved second Chat/Lua roadmap slice: local implementation, tests, docs and one atomic local commit. No push, PR, merge, paid calls, installation, dependency updates or unrelated staging.",
+    "allowed_paths": [
+      ".github/workflows/ci.yml",
+      ".landmark/evidence/chat-context-actions.json",
+      "ARCHITECTURE.md",
+      "README.md",
+      "docs/CHAT_CONTEXT_ACTIONS_FRONTIER.md",
+      "docs/EDITOR_ROADMAP.md",
+      "scripts/smoke_chat_context_actions.rb",
+      "spec/chat_context_actions_spec.cr",
+      "spec/chat_edit_adversary_spec.cr",
+      "spec/chat_edit_app_spec.cr",
+      "spec/context_actions_catalog_spec.cr",
+      "spec/input_router_spec.cr",
+      "src/adamantine/app.cr",
+      "src/adamantine/chat_lua_controller.cr",
+      "src/adamantine/chat_panel.cr",
+      "src/adamantine/chat_settings_controller.cr",
+      "src/adamantine/command_palette.cr",
+      "src/adamantine/input_router.cr"
+    ],
+    "rollback": "Revert the atomic feature commit; no migration, persistent format or dependency change. Preserve the user Makefile independently.",
+    "decay_triggers": "Changed production/spec/verification seals, selection-coordinate conversion, view/root/owner lifetimes, context/Lua-grant reset, modal routing, Send review, proposal completion or summary rendering; changed runtime/PTY assumptions.",
+    "refresh": "Rebuild privately from the named source/dependency state; rerun affected red/negative probes, focused/full Crystal and actual Lua/production-release terminal gates; recheck seals and Makefile exclusion.",
+    "failure_policy": "Preserve source/disk/draft, refuse stale or out-of-scope sends/proposals, and leave the affected capability IN_PROGRESS when a required gate fails. Do not broaden authority or weaken negative tests to obtain green output."
+  },
+  "cleanup": {
+    "owned_root": "/private/tmp/adamantine-chat-actions.glvOGv",
+    "status": "Removed after all owned builds, terminal fixtures and workers finished and artifact hashes were checked. Absence confirmed before the local commit; artifact paths/hashes above are historical evidence, not available binaries.",
+    "removed_kib": 806808,
+    "policy": "Remove only this exact task-owned directory after all owned builds/PTYs/children finish. No unrelated caches, user files or installed binaries."
+  },
+  "changed_paths": [
+    ".github/workflows/ci.yml",
+    ".landmark/evidence/chat-context-actions.json",
+    "ARCHITECTURE.md",
+    "README.md",
+    "docs/CHAT_CONTEXT_ACTIONS_FRONTIER.md",
+    "docs/EDITOR_ROADMAP.md",
+    "scripts/smoke_chat_context_actions.rb",
+    "spec/chat_context_actions_spec.cr",
+    "spec/chat_edit_adversary_spec.cr",
+    "spec/chat_edit_app_spec.cr",
+    "spec/context_actions_catalog_spec.cr",
+    "spec/input_router_spec.cr",
+    "src/adamantine/app.cr",
+    "src/adamantine/chat_lua_controller.cr",
+    "src/adamantine/chat_panel.cr",
+    "src/adamantine/chat_settings_controller.cr",
+    "src/adamantine/command_palette.cr",
+    "src/adamantine/input_router.cr"
+  ]
+}

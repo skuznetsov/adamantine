@@ -39,6 +39,9 @@ single compiler. The UI is built on
   injection remains a local test seam. Settings contain a credential name,
   never its value. Explicit file disclosures carry immutable project-relative
   paths and normalized codepoint selection coordinates; None carries neither.
+  Contextual selection actions prepare drafts without sending and bind their
+  source/view/selection before Send review. The visible context/script summary
+  is advisory, not a capability or an authorization receipt.
 - `ChatEditController` stages source-bound edit plans and publishes them to the
   existing inline review only after successful turn completion. Its host-owned
   receipt is separate from a tool invocation permit; manual acceptance checks

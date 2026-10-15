@@ -171,6 +171,19 @@ offsets or screen columns. The Send review shows this location before export.
 Tools can read only the approved buffer at its approved revision, not other
 files or debugger state. Context resets to None after the approved request
 starts, not after its reply completes.
+
+Select code, then use F1 or Quick Actions → **Explain selection** or
+**Propose fix for selection**. These shortcuts choose read-only Selection or
+Selection proposals, focus Chat, and fill an empty draft with an editable
+question. An existing draft is retained exactly. Neither action sends a request
+or changes code; Enter still opens Send review. The prepared source and
+selection are bound at invocation: if they change, re-run the action or choose
+Chat context explicitly before sending. There is no whole-file fallback.
+A shortcut clears any previous Lua-script choice; select a named script again
+if wanted. The local context summary shows scope, file/range and script without
+exporting them; None shows no file location. See
+[the contextual-action contract](docs/CHAT_CONTEXT_ACTIONS_FRONTIER.md).
+
 Buffer read tools and Whole-file proposals initially attach no source text,
 but permit later tool rounds to send bounded portions of the explicitly
 approved buffer (8 KiB of source text per read, 64 KiB per encoded result,

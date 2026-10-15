@@ -50,6 +50,7 @@ module Adamantine
       getter frontend : Frontend
 
       @on_view_change : Proc(View, Nil)?
+      @context_summary_provider : Proc(String)?
       @context_label = "None"
       @paste_lock = Mutex.new
       @pending_paste : PendingPaste?
@@ -76,9 +77,14 @@ module Adamantine
       end
 
       def context_label=(label : String) : String
-        @context_label = Tui::Unicode.truncate(label, 24)
+        @context_label = Tui::Unicode.truncate(label, 200)
         mark_dirty!
         @context_label
+      end
+
+      def context_summary_provider=(provider : Proc(String)?) : Nil
+        @context_summary_provider = provider
+        mark_dirty!
       end
 
       def select_chat(focus : Bool = true) : Nil
@@ -307,11 +313,13 @@ module Adamantine
         cursor += draw_text(buffer, clip, cursor, y, " ", base)
         cursor += draw_text(buffer, clip, cursor, y, " Log ", log_style)
 
-        context_text = " Ctx:#{@context_label} "
+        context_label = @context_summary_provider.try(&.call) || @context_label
+        context_text = " Ctx:#{context_label} "
         if @rect.width >= 28
-          context_width = Tui::Unicode.display_width(context_text)
-          if cursor + context_width < @rect.right - 8
-            cursor += draw_text(buffer, clip, cursor, y, context_text,
+          available = [@rect.right - cursor - 8, 0].max
+          if available >= 8
+            visible_context = Tui::Unicode.truncate(context_text, available)
+            cursor += draw_text(buffer, clip, cursor, y, visible_context,
               Tui::Style.new(fg: Theme::Status.timestamp, bg: Theme::Status.bg))
           end
         end

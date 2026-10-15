@@ -199,6 +199,7 @@ describe Adamantine::App do
 
   it "has a stable modal route order contract" do
     expected = [
+      "chat_proposal_discovery_guard",
       "command_palette_active",
       "quick_open_active",
       "problems_active",

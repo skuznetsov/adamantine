@@ -138,6 +138,13 @@ private class ChatEditAppProbe < Adamantine::App
     active_editor_internal.as?(Adamantine::EditingTextEditor)
   end
 
+  def choose_command_palette_entry_public(label : String) : Nil
+    index = @command_palette.candidates.index { |entry| entry.title == label } ||
+            raise "missing command palette entry #{label.inspect}"
+    @command_palette.selected_index = index
+    raise "command palette entry was not handled" unless on_capture(Tui::KeyEvent.new(Tui::Key::Enter))
+  end
+
   def select_active_range_public(start_line : Int32, start_column : Int32,
                                  end_line : Int32, end_column : Int32) : Nil
     editor = active_editor_public || raise "no active editing view"
@@ -397,6 +404,21 @@ private def submit_chat_edit_proposal(
 end
 
 describe "Chat edit proposal UI" do
+  it "returns focus to the source editor through F1 after focusing Chat" do
+    with_chat_edit_app do |app|
+      source = app.project_root_public / "focus.cr"
+      File.write(source, "target\n")
+      app.open_file_public(source).should be_true
+      app.chat_focus_action.should be_true
+      Tui::Widget.focused_widget.should eq(app.chat_panel.composer)
+
+      app.on_capture(Tui::KeyEvent.new(Tui::Key::F1)).should be_true
+      app.choose_command_palette_entry_public("Focus editor")
+
+      Tui::Widget.focused_widget.should eq(app.active_editor_public.not_nil!)
+    end
+  end
+
   it "offers selection-scoped proposals separately from explicit whole-file proposals" do
     with_chat_edit_app do |app|
       app.open_chat_context_public.should be_true
