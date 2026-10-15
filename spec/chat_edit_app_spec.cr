@@ -365,6 +365,24 @@ private def chat_edit_tool_result(
   JSON.parse(result[1])
 end
 
+private def expect_chat_edit_row_range(row : JSON::Any, line : Int32,
+                                       start_column : Int32, end_column : Int32,
+                                       expected_text : String) : Nil
+  row_hash = row.as_h
+  row_hash["line"].as_i.should eq(line)
+  row_hash["start_column"].as_i.should eq(start_column)
+  row_hash["end_column"].as_i.should eq(end_column)
+  row_hash["text"].as_s.should eq(expected_text)
+  row_hash["text"].as_s.size.should eq(end_column - start_column)
+
+  range = row_hash["range"].as_h
+  range.keys.sort.should eq(["end_column", "end_line", "start_column", "start_line"])
+  range["start_line"].as_i.should eq(line)
+  range["start_column"].as_i.should eq(start_column)
+  range["end_line"].as_i.should eq(line)
+  range["end_column"].as_i.should eq(end_column)
+end
+
 private def submit_chat_edit_proposal(
   app : ChatEditAppProbe,
   transport : ChatEditAppProbeTransport,
@@ -462,11 +480,9 @@ describe "Chat edit proposal UI" do
         chat_edit_read_request("selection-read-clipped", request, start_line: 1, start_column: 0,
           line_count: 1, max_columns: 17))
       page["status"].as_s.should eq("ok")
-      page["data"]["lines"][0]["line"].as_i.should eq(1)
-      page["data"]["lines"][0]["start_column"].as_i.should eq(14)
-      page["data"]["lines"][0]["end_column"].as_i.should eq(17)
-      page["data"]["lines"][0]["text"].as_s.should eq("TAR")
-      page["data"]["lines"][0]["complete"].as_bool.should be_false
+      clipped_row = page["data"]["lines"][0]
+      expect_chat_edit_row_range(clipped_row, 1, 14, 17, "TAR")
+      clipped_row["complete"].as_bool.should be_false
       page["data"]["continuation"]["start_line"].as_i.should eq(1)
       page["data"]["continuation"]["start_column"].as_i.should eq(17)
       page.to_json.should_not contain("LEFT_SENTINEL")
@@ -476,10 +492,9 @@ describe "Chat edit proposal UI" do
       final_page = chat_edit_tool_result(app, transport, "selection-read-final",
         chat_edit_read_request("selection-read-final", request, start_line: 1, start_column: 17,
           line_count: 1, max_columns: 64))
-      final_page["data"]["lines"][0]["text"].as_s.should eq("GET")
-      final_page["data"]["lines"][0]["start_column"].as_i.should eq(17)
-      final_page["data"]["lines"][0]["end_column"].as_i.should eq(20)
-      final_page["data"]["lines"][0]["complete"].as_bool.should be_true
+      final_row = final_page["data"]["lines"][0]
+      expect_chat_edit_row_range(final_row, 1, 17, 20, "GET")
+      final_row["complete"].as_bool.should be_true
       final_page["data"]["continuation"].raw.should be_nil
 
       denied = chat_edit_tool_result(app, transport, "selection-read-disjoint",
@@ -520,11 +535,9 @@ describe "Chat edit proposal UI" do
           line_count: 3, max_columns: 64))
       complete["status"].as_s.should eq("ok")
       complete["data"]["lines"].size.should eq(2)
-      complete["data"]["lines"][0]["line"].as_i.should eq(2)
-      complete["data"]["lines"][0]["text"].as_s.should eq("TARGETsuffix")
+      expect_chat_edit_row_range(complete["data"]["lines"][0], 2, 5, 17, "TARGETsuffix")
       complete["data"]["lines"][0]["newline_after"].as_bool.should be_true
-      complete["data"]["lines"][1]["line"].as_i.should eq(3)
-      complete["data"]["lines"][1]["text"].as_s.should eq("NEXT")
+      expect_chat_edit_row_range(complete["data"]["lines"][1], 3, 0, 4, "NEXT")
       complete["data"]["lines"][1]["newline_after"].as_bool.should be_false
       complete["data"]["complete"].as_bool.should be_true
       complete["data"]["continuation"].raw.should be_nil
@@ -609,6 +622,7 @@ describe "Chat edit proposal UI" do
       row["start_column"].as_i.should eq(4)
       row["end_column"].as_i.should eq(4)
       row["text"].as_s.should eq("")
+      expect_chat_edit_row_range(row, 1, 4, 4, "")
       row["newline_after"].as_bool.should be_true
       page["data"]["complete"].as_bool.should be_true
       page["data"]["continuation"].raw.should be_nil
@@ -682,8 +696,7 @@ describe "Chat edit proposal UI" do
         chat_edit_read_request("selection-read-astral", transport.requests.first,
           start_line: 1, start_column: 0, line_count: 1, max_columns: 8))
       page["data"]["lines"][0]["text"].as_s.should eq("🙂")
-      page["data"]["lines"][0]["start_column"].as_i.should eq(1)
-      page["data"]["lines"][0]["end_column"].as_i.should eq(2)
+      expect_chat_edit_row_range(page["data"]["lines"][0], 1, 1, 2, "🙂")
 
       result = submit_chat_edit_proposal(app, transport, "selection-replace-astral",
         chat_edit_proposal_request("selection-replace-astral", transport.requests.first,
@@ -717,9 +730,9 @@ describe "Chat edit proposal UI" do
       page["data"]["lines"][0]["line"].as_i.should eq(1)
       page["data"]["lines"][0]["start_column"].as_i.should eq(6)
       page["data"]["lines"][0]["text"].as_s.should eq("🙂")
+      expect_chat_edit_row_range(page["data"]["lines"][0], 1, 6, 7, "🙂")
       page["data"]["lines"][0]["newline_after"].as_bool.should be_true
-      page["data"]["lines"][1]["end_column"].as_i.should eq(6)
-      page["data"]["lines"][1]["text"].as_s.should eq("TARGET")
+      expect_chat_edit_row_range(page["data"]["lines"][1], 2, 0, 6, "TARGET")
       page.to_json.should_not contain("e\u0301")
       page.to_json.should_not contain("AFTER_SENTINEL")
 
@@ -739,6 +752,59 @@ describe "Chat edit proposal UI" do
       editor.text.should eq(before_accept)
       editor.undo.should be_false
       File.read(source).should eq(original_bytes)
+    end
+  end
+
+  it "copies a clipped Unicode read range into a manually accepted proposal and one Undo" do
+    transport = ChatEditAppProbeTransport.new
+    with_chat_edit_app(transport, chat_enabled: true) do |app|
+      source = app.project_root_public / "fixture.cr"
+      prefix = "PREFIX_SENTINEL|"
+      selected = "🙂TARGET"
+      suffix = "|SUFFIX_SENTINEL"
+      original = "#{prefix}#{selected}#{suffix}\nOUTSIDE_SENTINEL\n"
+      File.write(source, original)
+      selection_start = prefix.size
+      selection_end = selection_start + selected.size
+      editor = start_chat_selection_proposal_turn(app, transport, source,
+        {0, selection_start, 0, selection_end})
+      request = transport.requests.first
+
+      page = chat_edit_tool_result(app, transport, "copy-read-range",
+        chat_edit_read_request("copy-read-range", request, start_line: 1, start_column: 0,
+          line_count: 1, max_columns: 64))
+      page["status"].as_s.should eq("ok")
+      row = page["data"]["lines"][0]
+      expect_chat_edit_row_range(row, 1, selection_start, selection_end, selected)
+      page.to_json.should_not contain("PREFIX_SENTINEL")
+      page.to_json.should_not contain("SUFFIX_SENTINEL")
+      page.to_json.should_not contain("OUTSIDE_SENTINEL")
+
+      range = row["range"].as_h
+      proposal_json = chat_edit_proposal_request("copy-read-range-proposal", request,
+        start_line: range["start_line"].as_i,
+        start_column: range["start_column"].as_i,
+        end_line: range["end_line"].as_i,
+        end_column: range["end_column"].as_i,
+        replacement: "🙂VALUE")
+      proposal = submit_chat_edit_proposal(app, transport, "copy-read-range-proposal", proposal_json)
+      proposal["status"].as_s.should eq("ok")
+      proposal["data"]["status"].as_s.should eq("pending_review")
+      editor.text.should eq(original)
+      File.read(source).should eq(original)
+
+      transport.emit(0, Adamantine::Chat::Event.complete)
+      app.on_capture(Tui::WakeupEvent.new).should be_true
+      app.chat_proposal_open_public?.should be_true
+      app.on_capture(Tui::KeyEvent.new(Tui::Key::Enter)).should be_true
+      accepted = "#{prefix}🙂VALUE#{suffix}\nOUTSIDE_SENTINEL\n"
+      editor.text.should eq(accepted)
+      File.read(source).should eq(original)
+
+      app.on_capture(Tui::KeyEvent.new('z', Tui::Modifiers::Ctrl)).should be_true
+      editor.text.should eq(original)
+      editor.undo.should be_false
+      File.read(source).should eq(original)
     end
   end
 

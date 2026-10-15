@@ -43,7 +43,7 @@ end
 
 add_report_line("Approved buffer: " .. tostring(data.buffer_id) .. " revision " .. tostring(data.revision))
 add_report_line("Project-relative path: " .. tostring(data.path) .. "; first line: " .. tostring(data.start_line))
-add_report_line("Safe full-line spans are same-line and half-open. Preserve leading indentation in new_text; do not add a newline.")
+add_report_line("Each shown Span is the host-provided same-line, half-open range for exactly row.text, measured in Unicode codepoints. It excludes unread suffixes and line breaks. Preserve leading indentation in new_text when replacing indented text, preserve adjacent text, and do not add a newline. A range is not edit permission.")
 local span_sequence_trusted = true
 local last_requested_line = requested_start_line + requested_line_count - 1
 for row_index, line in ipairs(data.lines) do
@@ -61,18 +61,31 @@ for row_index, line in ipairs(data.lines) do
     end
 
     local complete = line.complete == true
-    local marker = complete and "" or " [partial line; trailing columns not included]"
+    local marker = complete and "" or " [partial fragment; more requested columns not included]"
     add_report_line(tostring(line_number) .. ": " .. tostring(line.text) .. marker)
 
     local start_column = line.start_column
     local end_column = line.end_column
+    local range = line.range
+    local text_codepoints = type(line.text) == "string" and utf8.len(line.text) or nil
+    local range_matches_row = type(range) == "table" and
+      type(range.start_line) == "number" and range.start_line % 1 == 0 and
+      type(range.end_line) == "number" and range.end_line % 1 == 0 and
+      range.start_line == line_number and range.end_line == line_number and
+      type(range.start_column) == "number" and range.start_column % 1 == 0 and range.start_column >= 0 and
+      type(range.end_column) == "number" and range.end_column % 1 == 0 and
+      range.end_column >= range.start_column and range.end_column <= 160 and
+      type(start_column) == "number" and start_column % 1 == 0 and
+      type(end_column) == "number" and end_column % 1 == 0 and
+      range.start_column == start_column and range.end_column == end_column and
+      text_codepoints ~= nil and range.end_column - range.start_column == text_codepoints
     if span_sequence_trusted and row_in_sequence and complete and
        type(line.text) == "string" and
-       type(start_column) == "number" and start_column == 0 and
-       type(end_column) == "number" and end_column >= 0 and end_column <= 160 and end_column % 1 == 0 then
-      add_report_line("Span: start_line=" .. tostring(line_number) ..
-        ",start_column=0,end_line=" .. tostring(line_number) ..
-        ",end_column=" .. tostring(end_column))
+       range_matches_row and start_column == 0 and range.start_column == 0 then
+      add_report_line("Span: start_line=" .. tostring(range.start_line) ..
+        ",start_column=" .. tostring(range.start_column) ..
+        ",end_line=" .. tostring(range.end_line) ..
+        ",end_column=" .. tostring(range.end_column))
     end
   end
 end

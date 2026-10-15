@@ -471,7 +471,15 @@ describe Adamantine::Chat::ProviderTransport do
 
     first = JSON.parse(receive_chat_provider_body(seen_bodies))
     first["tools"].as_a.size.should eq(1)
-    first["tools"][0]["function"]["name"].as_s.should eq("editor_read_buffer")
+    readonly_read_tool = first["tools"][0]["function"]
+    readonly_read_tool["name"].as_s.should eq("editor_read_buffer")
+    readonly_description = readonly_read_tool["description"].as_s
+    readonly_description.should contain("range {start_line,start_column,end_line,end_column}")
+    readonly_description.should contain("exactly row.text")
+    readonly_description.should contain("unread suffixes and line breaks")
+    readonly_description.should contain("zero-based Unicode codepoints")
+    readonly_description.should contain("not edit permission")
+    readonly_description.should_not contain("Copy all four fields")
     first["messages"].as_a.last["content"].as_s.should contain("buf-1")
     first["messages"].as_a.last["content"].as_s.should contain("approved read scope): buffer ID buf-1, revision rev-1")
     first["reasoning_effort"].as_s.should eq("none")
@@ -551,6 +559,21 @@ describe Adamantine::Chat::ProviderTransport do
     first = JSON.parse(receive_chat_provider_body(seen_bodies))
     tools = first["tools"].as_a.map { |entry| entry["function"]["name"].as_s }
     tools.should eq(["editor_read_buffer", "editor_propose_edits"])
+    read_tool = first["tools"].as_a[0]["function"]
+    propose_tool = first["tools"].as_a[1]["function"]
+    read_description = read_tool["description"].as_s
+    read_description.should contain("range {start_line,start_column,end_line,end_column}")
+    read_description.should contain("exactly row.text")
+    read_description.should contain("unread suffixes and line breaks")
+    read_description.should contain("zero-based Unicode codepoints")
+    read_description.should contain("preserve adjacent characters and newlines")
+    propose_description = propose_tool["description"].as_s
+    propose_description.should contain("Copy start_line, start_column, end_line and end_column")
+    propose_description.should contain("same flat edit fields")
+    propose_description.should contain("do not send a nested range property")
+    propose_description.should contain("convenience rather than authorization")
+    edit_properties = propose_tool["parameters"]["properties"]["edits"]["items"]["properties"].as_h
+    edit_properties.keys.sort.should eq(["end_column", "end_line", "new_text", "start_column", "start_line"])
     first["messages"].as_a.last["content"].as_s.should contain("Selected buffer: read and propose edits")
     first["messages"].as_a.last["content"].as_s.should contain("\"edit_scope\":\"whole_file\"")
     first["messages"].as_a.last["content"].as_s.should contain("\"source_path\":\"src/main.cr\"")
@@ -620,8 +643,19 @@ describe Adamantine::Chat::ProviderTransport do
     body.to_json.should_not contain("/Users/")
     tools = body["tools"].as_a.map { |entry| entry["function"]["name"].as_s }
     tools.should eq(["editor_read_buffer", "editor_propose_edits"])
-    body["tools"][0]["function"]["description"].as_s.should contain("selection")
-    body["tools"][1]["function"]["description"].as_s.should contain("selection")
+    selection_read_description = body["tools"][0]["function"]["description"].as_s
+    selection_read_description.should contain("range {start_line,start_column,end_line,end_column}")
+    selection_read_description.should contain("Copy all four fields into the matching flat edit fields")
+    selection_read_description.should contain("not edit permission")
+    selection_propose_tool = body["tools"][1]["function"]
+    selection_propose_description = selection_propose_tool["description"].as_s
+    selection_propose_description.should contain("Copy start_line, start_column, end_line and end_column")
+    selection_propose_description.should contain("same flat edit fields")
+    selection_propose_description.should contain("do not send a nested range property")
+    selection_propose_description.should contain("convenience rather than authorization")
+    selection_propose_description.should contain("zero-based Unicode codepoints")
+    selection_edit_properties = selection_propose_tool["parameters"]["properties"]["edits"]["items"]["properties"].as_h
+    selection_edit_properties.keys.sort.should eq(["end_column", "end_line", "new_text", "start_column", "start_line"])
   ensure
     handle.try(&.cancel)
     stub.try(&.close)

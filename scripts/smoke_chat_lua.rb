@@ -564,8 +564,10 @@ def check_continuation!(request, fixture, marker)
     assert(result.include?(expected_output), "real Lua output #{expected_output.inspect} was not returned to the provider")
   end
   if marker == "CHAT_LUA_SUCCESS_TURN"
-    assert(result.include?("CHAT_LUA_READ_RECEIPT=alpha=1"),
-           "provider continuation omitted the selected-buffer text explicitly read by the Lua script")
+    assert(result.include?("CHAT_LUA_READ_RECEIPT=1"),
+           "provider continuation omitted the selected-buffer fragment explicitly read by the Lua script")
+    assert(result.include?("CHAT_LUA_READ_RANGE=1:6-1:7"),
+           "provider continuation omitted the exact host range copied by the Lua script")
   end
   fixture[:source_only_markers].each do |source_marker|
     assert(!request.fetch(:body).include?(source_marker), "Lua source appeared in a provider continuation")
@@ -744,13 +746,23 @@ def write_fixture(root)
     assert(selected)
     local read = editor.call("editor.read_buffer", {
       buffer_id=selected.buffer_id, revision=selected.revision,
-      start_line=1, line_count=1, start_column=0, max_columns=64
+      start_line=1, line_count=1, start_column=6, max_columns=1
     })
-    assert(read.status == "ok" and read.data.lines[1].text == "alpha=1")
-    print("CHAT_LUA_READ_RECEIPT=" .. read.data.lines[1].text)
+    assert(read.status == "ok" and read.data.lines[1].text == "1")
+    local row = read.data.lines[1]
+    local range = row.range
+    assert(type(range) == "table")
+    assert(range.start_line == row.line and range.end_line == row.line)
+    assert(range.start_column == row.start_column and range.end_column == row.end_column)
+    assert(range.start_line == 1 and range.start_column == 6 and range.end_column == 7)
+    assert(utf8.len(row.text) == range.end_column - range.start_column)
+    print("CHAT_LUA_READ_RECEIPT=" .. row.text)
+    print("CHAT_LUA_READ_RANGE=" .. range.start_line .. ":" .. range.start_column .. "-" ..
+      range.end_line .. ":" .. range.end_column)
     local proposal = editor.call("editor.propose_edits", {
       buffer_id=selected.buffer_id, revision=selected.revision,
-      edits={{start_line=1,start_column=6,end_line=1,end_column=7,new_text="42"}}
+      edits={{start_line=range.start_line,start_column=range.start_column,
+        end_line=range.end_line,end_column=range.end_column,new_text="42"}}
     })
     assert(proposal.status == "ok")
     print("CHAT_LUA_POSITIVE_OUTPUT")
@@ -961,8 +973,9 @@ def run_smoke(binary, library_path, timeout_seconds:)
       assert(continuation[:details][:result].include?("CHAT_LUA_POSITIVE_OUTPUT"), "provider did not receive real script output")
       assert(!continuation[:details][:result].include?("CHAT_LUA_MUTATED_AFTER_REVIEW"),
              "Chat Lua run re-read mutable catalog bytes instead of executing the reviewed frozen source")
-      assert(continuation[:details][:result].include?("CHAT_LUA_READ_RECEIPT=alpha=1"),
-             "provider did not receive text read from the exact selected buffer")
+      assert(continuation[:details][:result].include?("CHAT_LUA_READ_RECEIPT=1") &&
+             continuation[:details][:result].include?("CHAT_LUA_READ_RANGE=1:6-1:7"),
+             "provider did not receive text and range read from the exact selected buffer")
       wait_for_no_workers(child[:pid], binary, child, seconds: 8.0)
       held = pop_queue(events, "held provider Complete for success")
       assert(held == {kind: :held, marker: "CHAT_LUA_SUCCESS_TURN"}, "success provider did not hold its final Complete")

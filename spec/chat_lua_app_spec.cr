@@ -300,7 +300,13 @@ describe "Chat-to-named-Lua host UI" do
       result[0].should eq("selected-read")
       parsed = JSON.parse(result[1])
       parsed["status"].as_s.should eq("ok")
-      parsed["data"]["lines"][0]["text"].as_s.should eq("alpha=42")
+      row = parsed["data"]["lines"][0]
+      row["line"].as_i.should eq(1)
+      row["text"].as_s.should eq("alpha=42")
+      row["range"]["start_line"].as_i.should eq(1)
+      row["range"]["start_column"].as_i.should eq(0)
+      row["range"]["end_line"].as_i.should eq(1)
+      row["range"]["end_column"].as_i.should eq(8)
 
       wrong_buffer = {
         "id"        => "wrong-buffer",
@@ -538,8 +544,12 @@ describe "Chat-to-named-Lua host UI" do
       script << "assert(#page.data.lines == 1 and page.data.continuation == nil)\n"
       script << "local row=page.data.lines[1]\n"
       script << "assert(row.line == 2 and row.start_column == 0 and row.end_column == 8)\n"
+      script << "local range=row.range\n"
+      script << "assert(range.start_line == row.line and range.end_line == row.line)\n"
+      script << "assert(range.start_column == row.start_column and range.end_column == row.end_column)\n"
+      script << "assert(range.start_line == 2 and range.start_column == 0 and range.end_line == 2 and range.end_column == 8)\n"
       script << "assert(row.text == \"TARGET=1\" and row.complete and not row.newline_after)\n"
-      script << "local proposal=editor.call(\"editor.propose_edits\",{buffer_id=selected.buffer_id,revision=selected.revision,edits={{start_line=2,start_column=0,end_line=2,end_column=8,new_text=\"TARGET=2\"}}})\n"
+      script << "local proposal=editor.call(\"editor.propose_edits\",{buffer_id=selected.buffer_id,revision=selected.revision,edits={{start_line=range.start_line,start_column=range.start_column,end_line=range.end_line,end_column=range.end_column,new_text=\"TARGET=2\"}}})\n"
       script << "assert(proposal.status == \"ok\" and proposal.data.status == \"pending_review\")\n"
       script << "print(\"ONLY_SELECTED_ROW=\" .. row.text)\n"
     end

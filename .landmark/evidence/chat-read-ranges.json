@@ -1,0 +1,116 @@
+{
+  "id": "adamantine-chat-read-ranges",
+  "date": "2026-10-15",
+  "claim": {
+    "level": "VERIFIED",
+    "scope": "Exact host-produced same-line Unicode-codepoint ranges for returned read fragments after selection and byte clipping; bounded ordinary-read paging; provider and reviewed Lua consumption; flat manual proposals derived from real host ranges.",
+    "excluded": [
+      "Physical whole-line classification, unread suffixes or selected newline ownership",
+      "New read/edit/navigation/debugger authority, fuzzy anchors, autoapply or autosave",
+      "Paid provider calls, live-model quality, remote Linux/macOS CI or native Linux filesystem execution",
+      "Universal terminal-width correctness, a full pinned-TUI green claim or OS/RSS sandboxing"
+    ]
+  },
+  "source": {
+    "baseline_commit": "d4f14622dd3fce7c9a654798b249bbdbfc98cb7a",
+    "branch": "codex/chat-read-ranges",
+    "state": "Frozen executable changes before the atomic local feature commit. The aggregate and independent Crystal gates cover the final production/spec seals. Subsequent smoke-observer changes affect only the final verification-input seal and were separately re-executed by Root and Luna Max. Documentation and this packet are outside executable seals.",
+    "seal_algorithm": "SHA256 over sorted unique repository-relative regular-file path, NUL, lowercase SHA256(file), NUL.",
+    "production": {
+      "paths": ["src/**/*"],
+      "file_count": 115,
+      "sha256": "a4c31c99a02a2585dbc8bafa591798376bfd16a1879282526cee435ac25d6de9"
+    },
+    "editor_specs": {
+      "paths": ["spec/**/*"],
+      "file_count": 202,
+      "sha256": "f35054b4de8fa9a7682e5f091f3df95ac5a511c9274d2c4cfacdd9ba176f6671"
+    },
+    "verification_inputs": {
+      "paths": ["spec/**/*", "scripts/**/*", "examples/luna_lua_demo/src/**/*", "examples/luna_lua_demo/spec/**/*", "examples/luna_lua_demo/config/**/*", "shard.yml", "shard.lock", ".github/workflows/ci.yml"],
+      "file_count": 258,
+      "sha256": "10728453b5982a75c83204e1bb60f27ab2e88ab08073496a24f21e6652cd1884"
+    },
+    "tui_source_and_specs": {
+      "paths": ["lib/crystal_tui/src/**/*", "lib/crystal_tui/spec/**/*"],
+      "file_count": 129,
+      "pin_from_shard_lock": "7ca26fd559cf8c05e5b4ed924e7c691fabb66e43",
+      "sha256": "f8efbc4fb479e8ffaf615e074e1566e07a1b2be754be099cda374c5673066a2f",
+      "status": "Unchanged; no separate full-library green claim."
+    },
+    "excluded_user_makefile": {
+      "working_file_sha256": "a4299b908cf1ee23c0eb6ce2627f61b156b5044f4bd31f4693f8a14ddfffe111",
+      "status": "Preserved byte-for-byte and excluded from staging. No make release or global installation."
+    }
+  },
+  "environment": {
+    "crystal": "1.21.0",
+    "llvm": "22.1.8",
+    "target": "aarch64-apple-darwin25.6.0",
+    "lua": "Explicit trusted session-local Lua 5.4.9 library, built through the existing pinned-hash helper",
+    "private_root": "/private/tmp/adamantine-read-ranges.DMQyZk",
+    "isolation": "OPENAI_API_KEY unset; aggregate/focused tests use ADAMANTINE_CONFIG=<private_root>/no-config.json containing {}, CRYSTAL_EDITOR_CONFIG=, private compiler cache, explicit worker and library. PTYs use private synthetic projects/configs, literal-loopback fake providers and owned child processes."
+  },
+  "artifacts": [
+    {"kind": "fresh production release and Lua worker", "path": "/private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release", "sha256": "bf742bca88e7769f89f55e24c67b51bb37a83ecf1b229b9869e965f88f8c5e87"},
+    {"kind": "explicit trusted Lua library", "path": "/private/tmp/adamantine-read-ranges.DMQyZk/lua/lua-5.4.9.1W6419/liblua54.dylib", "sha256": "45b4e05bce9946c868fb6783d2fa3d2df191eb22439f352505fedfbb5f71fe52"}
+  ],
+  "verification": {
+    "executor": "Luna Max implemented the host/consumer changes and executed red/focused/aggregate gates. Root inspected the final diff and independently executed focused, fresh-release, real-Lua, PTY and harness gates. Same-lineage hostile review is correlated, not independent model proof.",
+    "command_environment": "For Crystal test commands below: env -u OPENAI_API_KEY ADAMANTINE_CONFIG=/private/tmp/adamantine-read-ranges.DMQyZk/no-config.json CRYSTAL_EDITOR_CONFIG= CRYSTAL_CACHE_DIR=/private/tmp/adamantine-read-ranges.DMQyZk/cache ADAMANTINE_LUA_WORKER=/private/tmp/adamantine-read-ranges.DMQyZk/adamantine-worker ADAMANTINE_LUA_LIBRARY=/private/tmp/adamantine-read-ranges.DMQyZk/lua/lua-5.4.9.1W6419/liblua54.dylib. Root's focused gate instead uses the fresh adamantine-release as worker. Ruby runtime commands unset OPENAI_API_KEY.",
+    "commands": [
+      {"command": "make ci ADAMANTINE_BIN=/private/tmp/adamantine-read-ranges.DMQyZk/adamantine-worker", "executor": "Luna Max", "result": "PASS exit 0: format, shards check, worker build and 1719 examples, 0 failures/errors/pending, real Lua enabled."},
+      {"command": "crystal spec spec/editor_tools_app_spec.cr spec/editor_tools_protocol_spec.cr spec/editor_tools_root_lifetime_spec.cr spec/chat_edit_app_spec.cr spec/chat_edit_protocol_spec.cr spec/chat_edit_adversary_spec.cr spec/chat_lua_app_spec.cr spec/lua_script_app_spec.cr spec/chat_provider_transport_spec.cr spec/chat_provider_adversary_spec.cr --link-flags=-fuse-ld=/usr/bin/ld", "executor": "Root", "result": "PASS exit 0: 147 examples, 0 failures/errors/pending, actual fresh-release Lua worker/library."},
+      {"command": "env -u OPENAI_API_KEY CRYSTAL_CACHE_DIR=/private/tmp/adamantine-read-ranges.DMQyZk/cache crystal build src/adamantine.cr --release --link-flags=-fuse-ld=/usr/bin/ld -o /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release", "executor": "Root", "result": "PASS exit 0; four pre-existing debugger Time.monotonic deprecation warnings remain."},
+      {"command": "/private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release --help", "executor": "Root", "result": "PASS exit 0."},
+      {"commands": ["env -u OPENAI_API_KEY ruby scripts/smoke_chat_edit_proposals.rb /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release", "env -u OPENAI_API_KEY ruby scripts/smoke_chat_edit_proposals.rb --selection-only /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release"], "executor": "Root and Luna Max, final script", "result": "Both PASS exit 0. Actual host ranges copied into flat proposals; selected Unicode fragment uses columns 9-15. Outside reads/mixed batches denied, completion/reap and manual acceptance required, rejection and one Undo preserve source, disk unchanged."},
+      {"command": "env -u OPENAI_API_KEY ruby scripts/smoke_chat_lua.rb --editor-bin /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release --library-path /private/tmp/adamantine-read-ranges.DMQyZk/lua/lua-5.4.9.1W6419/liblua54.dylib", "executor": "Root", "result": "PASS exit 0: real Lua child read receipt/range reaches the loopback provider; manual proposal/reap/refusal/cancel/no-save checks pass."},
+      {"command": "env -u OPENAI_API_KEY ruby scripts/smoke_lua_scripts.rb --editor-bin /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release --library-path /private/tmp/adamantine-read-ranges.DMQyZk/lua/lua-5.4.9.1W6419/liblua54.dylib", "executor": "Root", "result": "PASS exit 0: real-runtime scripting, refusal/cancel/reap/manual-preview/one-Undo/no-save controls."},
+      {"command": "env -u OPENAI_API_KEY ruby scripts/smoke_template_split.rb /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release", "executor": "Root", "result": "PASS exit 0: split geometry, template routing, modal and disk isolation."},
+      {"command": "env -u OPENAI_API_KEY ruby scripts/test_luna_lua_inspector.rb --editor-bin /private/tmp/adamantine-read-ranges.DMQyZk/adamantine-release --library-path /private/tmp/adamantine-read-ranges.DMQyZk/lua/lua-5.4.9.1W6419/liblua54.dylib", "executor": "Root", "result": "PASS exit 0: 9 runs, 503 assertions, 0 failures/errors/skips; includes malformed/missing ranges and 64-row output-budget controls."},
+      {"commands": ["ruby scripts/test_demo_chat_lua.rb", "ruby scripts/test_smoke_chat_lua.rb"], "executor": "Root", "result": "Both PASS exit 0: respectively 18 runs/56 assertions and 6 runs/21 assertions; no failures/errors/skips."},
+      {"command": "crystal tool format --check src spec scripts/check_luna_lua_pagination.cr examples/luna_lua_demo/src examples/luna_lua_demo/spec", "executor": "Root", "result": "PASS exit 0."},
+      {"commands": ["ruby -c scripts/smoke_chat_edit_proposals.rb", "ruby -c scripts/smoke_chat_lua.rb", "ruby -c scripts/test_luna_lua_inspector.rb", "git diff --check"], "executor": "Root", "result": "All PASS exit 0 on final executable inputs."}
+    ],
+    "packet_validation": "Root JSON/path/hash fallback checks all declared executable seals, artifacts, exclusions and links before staging. No packet-template/graph validator is available; structural validity alone does not establish behavior or authorization."
+  },
+  "adversary": {
+    "verdict": "ROBUST within the inspected exact-fragment, disclosure, paging and manual-proposal boundary, supported by the executed local gates.",
+    "red_to_green": [
+      "Host range metadata absent: focused App assertions failed before both row producers emitted ranges after clipping; exact Unicode/CRLF/empty/byte-budget ranges now pass.",
+      "Lua inspector reconstructed spans without validating host ranges: real-worker missing/inconsistent/reversed/cross-line mutants now suppress hints; no physical whole-line claim.",
+      "Added range metadata could overflow a formerly fitting ordinary read with control-text escaping and a synthetic 4050-byte ASCII path: actual Crystal serializer red, then 42KiB encoded-row paging with exact continuation recovery green. This is not a native Linux filesystem run.",
+      "Selection PTY observer rejected fixture glyph widths: local streaming normalization covers only exact e-acute and slightly-smiling-face display forms, proves split-byte handling and unchanged unknown-glyph rejection; actual source/receipts stay Unicode.",
+      "Immediate post-Escape assertion observed a torn redraw: stable captures retain source-present/candidate-absent checks; both original production-release terminal commands now pass."
+    ],
+    "rejected_probe": "A control-character synthetic path size counterexample was retracted: editor_tools_wire_path_text? rejects C0/C1 controls before an actual read can emit that path. It is not reachable evidence against the admitted host boundary.",
+    "residual": "Local macOS execution with a trusted explicit Lua runtime and exact known-glyph PTY normalization. No native Linux, remote CI, general model-quality or universal terminal-width claim. Source/input drift requires refreshing the affected gates."
+  },
+  "boundaries": {
+    "risk": "CAUTION: additive shared serialized tool result and selected-buffer disclosure",
+    "authority": "User-approved first Chat/Lua roadmap slice, local implementation/tests/docs and atomic local commit. No push, PR, merge, paid calls, installation, dependency updates or unrelated staging.",
+    "rollback": "Revert the atomic feature commit or disable the optional Chat/Lua path; no migration or persistent format change. Preserve the user Makefile independently.",
+    "decay_triggers": "Production/spec/verification-input seal changes, coordinate conversion/selection/proposal/lifetime changes, replaced runtime or changed PTY width assumptions. Private build artifacts and caches are deliberately removed after verification; their hashes are historical evidence, not available binaries.",
+    "refresh": "Rebuild from the named source/dependency state in a fresh private directory; rerun the affected red/negative probes, focused and full Crystal gates, real-worker inspector and production-release terminal commands. Recheck final source/input seals and Makefile exclusion.",
+    "failure_policy": "Preserve source and disk, reject invalid/stale/out-of-scope proposals, and report IN_PROGRESS if a required gate fails. Never broaden file authority, disable negative checks or promote synthetic serializer/structural packet evidence into native Linux or live-provider execution."
+  },
+  "changed_paths": [
+    ".landmark/evidence/chat-read-ranges.json",
+    "ARCHITECTURE.md",
+    "README.md",
+    "docs/ASSISTANT_TOOLS_FRONTIER.md",
+    "docs/CHAT_READ_RANGES_FRONTIER.md",
+    "docs/EDITOR_ROADMAP.md",
+    "examples/luna_lua_demo/README.md",
+    "examples/luna_lua_demo/config/scripts/inspect_pagination.lua",
+    "scripts/smoke_chat_edit_proposals.rb",
+    "scripts/smoke_chat_lua.rb",
+    "scripts/test_luna_lua_inspector.rb",
+    "spec/chat_edit_app_spec.cr",
+    "spec/chat_lua_app_spec.cr",
+    "spec/chat_provider_transport_spec.cr",
+    "spec/editor_tools_app_spec.cr",
+    "src/adamantine/chat_provider_transport.cr",
+    "src/adamantine/editor_tools_controller.cr"
+  ]
+}

@@ -23,9 +23,9 @@ WORKER_FLAG = "--internal-lua-worker".freeze
 class LunaLuaInspectorTest < Minitest::Test
   def test_complete_ascii_unicode_and_empty_rows_use_host_half_open_columns
     rows = [
-      {line: 1, start_column: 0, end_column: 5, text: "  abc", complete: true},
-      {line: 2, start_column: 0, end_column: 2, text: "λ猫", complete: true},
-      {line: 3, start_column: 0, end_column: 0, text: "", complete: true},
+      host_row(line: 1, start_column: 0, end_column: 5, text: "  abc", complete: true),
+      host_row(line: 2, start_column: 0, end_column: 2, text: "λ猫", complete: true),
+      host_row(line: 3, start_column: 0, end_column: 0, text: "", complete: true),
     ]
     output, arguments = run_inspector(rows, partial: false)
 
@@ -35,36 +35,41 @@ class LunaLuaInspectorTest < Minitest::Test
     }, arguments)
     assert_includes output, "Approved buffer: buffer-17 revision rev-opaque-42"
     assert_includes output, "Project-relative path: src/pagination.cr; first line: 1"
+    assert_includes output, "exactly row.text"
+    assert_includes output, "Unicode codepoints"
+    assert_includes output, "excludes unread suffixes and line breaks"
     assert_includes output, "1:   abc"
     assert_includes output, "2: λ猫"
     assert_includes output, "3: "
     assert_span output, 1, 5
     assert_span output, 2, 2
     assert_span output, 3, 0
-    assert_includes output, "leading indentation in new_text"
+    assert_includes output, "Preserve leading indentation in new_text"
+    assert_includes output, "preserve adjacent text"
     assert_includes output, "do not add a newline"
   end
 
-  def test_partial_result_reports_complete_lines_but_no_span_for_truncated_row
+  def test_partial_result_reports_complete_fragments_but_no_span_for_truncated_row
     rows = [
-      {line: 1, start_column: 0, end_column: 8, text: "complete", complete: true},
-      {line: 2, start_column: 0, end_column: 160, text: "x" * 160, complete: false},
+      host_row(line: 1, start_column: 0, end_column: 8, text: "complete", complete: true),
+      host_row(line: 2, start_column: 0, end_column: 160, text: "x" * 160, complete: false),
     ]
     output, = run_inspector(rows, partial: true,
       continuation: {start_line: 2, start_column: 160})
 
     assert_includes output, "1: complete"
     assert_span output, 1, 8
-    assert_includes output, "2: #{'x' * 160} [partial line; trailing columns not included]"
+    assert_includes output, "2: #{'x' * 160} [partial fragment; more requested columns not included]"
     refute span_reported?(output, 2)
     assert_includes output, "Read is partial; next fragment begins at line 2, column 160."
   end
 
   def test_missing_metadata_and_nonzero_start_never_claim_a_safe_span
     rows = [
-      {line: 1, start_column: 0, end_column: 2, text: "ok"}, # missing complete
-      {line: 2, start_column: 0, text: "end missing", complete: true}, # missing end_column
-      {line: 3, start_column: 1, end_column: 4, text: "art", complete: true},
+      host_row(line: 1, start_column: 0, end_column: 2, text: "ok", range: :absent), # missing complete and range
+      {line: 2, start_column: 0, text: "end missing", complete: true,
+       range: {start_line: 2, start_column: 0, end_line: 2, end_column: 11}}, # missing end_column
+      host_row(line: 3, start_column: 1, end_column: 4, text: "art", complete: true),
     ]
     output, = run_inspector(rows, partial: false)
 
@@ -75,8 +80,25 @@ class LunaLuaInspectorTest < Minitest::Test
     assert_includes output, "Approved buffer: buffer-17 revision rev-opaque-42"
   end
 
+  def test_host_ranges_must_be_present_consistent_ordered_and_same_line
+    rows = [
+      host_row(line: 1, start_column: 0, end_column: 2, text: "ok", complete: true, range: :absent),
+      host_row(line: 2, start_column: 0, end_column: 2, text: "ok", complete: true,
+        range: {start_line: 2, start_column: 0, end_line: 2, end_column: 1}),
+      host_row(line: 3, start_column: 0, end_column: 2, text: "ok", complete: true,
+        range: {start_line: 3, start_column: 2, end_line: 3, end_column: 1}),
+      host_row(line: 4, start_column: 0, end_column: 2, text: "ok", complete: true,
+        range: {start_line: 4, start_column: 0, end_line: 5, end_column: 2}),
+      host_row(line: 5, start_column: 0, end_column: 2, text: "ok", complete: true,
+        range: {start_line: 5, start_column: 0, end_line: 5, end_column: 161}),
+    ]
+    output, = run_inspector(rows, partial: false)
+
+    rows.each { |row| refute span_reported?(output, row.fetch(:line)) }
+  end
+
   def test_receipt_identity_and_requested_start_line_must_match
-    row = {line: 1, start_column: 0, end_column: 6, text: "secret", complete: true}
+    row = host_row(line: 1, start_column: 0, end_column: 6, text: "secret", complete: true)
     mutations = [
       [{buffer_id: "other-buffer"}, []],
       [{revision: "other-revision"}, []],
@@ -98,7 +120,7 @@ class LunaLuaInspectorTest < Minitest::Test
   end
 
   def test_result_complete_and_partial_must_be_boolean_complements
-    row = {line: 1, start_column: 0, end_column: 6, text: "secret", complete: true}
+    row = host_row(line: 1, start_column: 0, end_column: 6, text: "secret", complete: true)
     mutations = [
       [{complete: true, partial: true}, []],
       [{complete: false, partial: false}, []],
@@ -121,9 +143,9 @@ class LunaLuaInspectorTest < Minitest::Test
 
   def test_safe_span_rows_must_match_order_and_stay_within_requested_range
     rows = [
-      {line: 1, start_column: 0, end_column: 4, text: "safe", complete: true},
-      {line: 3, start_column: 0, end_column: 8, text: "out of order", complete: true},
-      {line: 65, start_column: 0, end_column: 9, text: "out of range", complete: true},
+      host_row(line: 1, start_column: 0, end_column: 4, text: "safe", complete: true),
+      host_row(line: 3, start_column: 0, end_column: 8, text: "out of order", complete: true),
+      host_row(line: 65, start_column: 0, end_column: 9, text: "out of range", complete: true),
     ]
     output, = run_inspector(rows, partial: false)
 
@@ -136,8 +158,8 @@ class LunaLuaInspectorTest < Minitest::Test
 
   def test_all_64_complete_128_column_ascii_rows_fit_both_worker_output_budgets
     rows = (1..64).map do |line|
-      {line: line, start_column: 0, end_column: 128,
-       text: format("%02d", line) + ("x" * 126), complete: true}
+      host_row(line: line, start_column: 0, end_column: 128,
+        text: format("%02d", line) + ("x" * 126), complete: true)
     end
     output, arguments, event_count, terminal = run_inspector(rows, partial: false)
 
@@ -157,7 +179,7 @@ class LunaLuaInspectorTest < Minitest::Test
 
   def test_report_that_exceeds_the_byte_limit_fails_without_silent_truncation
     rows = (1..64).map do |line|
-      {line: line, start_column: 0, end_column: 160, text: "界" * 160, complete: true}
+      host_row(line: line, start_column: 0, end_column: 160, text: "界" * 160, complete: true)
     end
     output, _arguments, event_count, terminal = run_inspector(rows,
       partial: false, expected_failure: "output_limit")
@@ -169,6 +191,23 @@ class LunaLuaInspectorTest < Minitest::Test
   end
 
   private
+
+  def host_row(line:, start_column:, end_column:, text:, complete: :absent, range: :matching)
+    row = {line: line, start_column: start_column, end_column: end_column, text: text}
+    row[:complete] = complete unless complete == :absent
+    case range
+    when :matching
+      row[:range] = {
+        start_line: line, start_column: start_column,
+        end_line: line, end_column: end_column,
+      }
+    when :absent
+      # Deliberately omit the host range to exercise fail-closed consumption.
+    else
+      row[:range] = range
+    end
+    row
+  end
 
   def assert_span(output, line, end_column)
     assert_includes output, "Span: start_line=#{line},start_column=0,end_line=#{line},end_column=#{end_column}"

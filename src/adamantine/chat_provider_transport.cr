@@ -667,9 +667,11 @@ module Adamantine
             json.object do
               json.field "name", "editor_read_buffer"
               description = if context.mode.selection_proposals?
-                              "Read only text inside the frozen user selection from the active buffer and revision. Results and continuation are clipped to that selection; disjoint reads are denied. The owner rechecks this exact scope."
+                              "Read only text inside the frozen user selection from the active buffer and revision. Results and continuation are clipped to that selection; disjoint reads are denied. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. Copy all four fields into the matching flat edit fields and add new_text; preserve adjacent characters and newlines. A range is a convenience, not edit permission; the owner rechecks this exact scope."
+                            elsif context.mode.proposal_context?
+                              "Read only the user-selected active buffer and revision. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. Copy all four fields into the matching flat edit fields and add new_text; preserve adjacent characters and newlines. A range is a convenience, not edit permission; the owner rechecks this exact scope."
                             else
-                              "Read only the user-selected active buffer and revision. The owner rechecks this exact scope."
+                              "Read only the user-selected active buffer and revision. Each returned row includes range {start_line,start_column,end_line,end_column} for exactly row.text, excluding unread suffixes and line breaks. Lines are one-based, columns are zero-based Unicode codepoints, and the end is exclusive. This read-only tool's range is not edit permission."
                             end
               json.field "description", description
               json.field "parameters" do
@@ -737,9 +739,9 @@ module Adamantine
             json.object do
               json.field "name", "editor_propose_edits"
               description = if context.mode.selection_proposals?
-                              "Selection-scoped proposals: edit only within the frozen selected range for explicit manual review; the selection is the complete edit boundary. Every edit must be contained in that range; one outside edit rejects the entire batch. Lines are one-based and columns are zero-based Unicode codepoints; insertion at either range boundary is allowed. The host validates the exact buffer revision; edits are never applied or saved automatically."
+                              "Selection-scoped proposals: edit only within the frozen selected range for explicit manual review; the selection is the complete edit boundary. Every edit must be contained in that range; one outside edit rejects the entire batch. Copy start_line, start_column, end_line and end_column from a returned row.range into those same flat edit fields, then add new_text; do not send a nested range property. The host range covers exactly row.text, excludes unread suffixes and line breaks, and is a convenience rather than authorization. Lines are one-based and columns are zero-based Unicode codepoints; the end is exclusive and insertion at either selection boundary is allowed. Preserve adjacent characters and newlines. The host validates the exact buffer revision; edits are never applied or saved automatically."
                             else
-                              "Whole-file proposals: edits may address any location in the explicitly approved file, including outside any captured selection. Proposals require explicit manual review; the host validates the exact buffer revision and edits are never applied or saved automatically."
+                              "Whole-file proposals: edits may address any location in the explicitly approved file, including outside any captured selection. Copy start_line, start_column, end_line and end_column from a returned row.range into those same flat edit fields, then add new_text; do not send a nested range property. The host range covers exactly row.text, excludes unread suffixes and line breaks, and is a convenience rather than authorization. Lines are one-based and columns are zero-based Unicode codepoints; the end is exclusive. Preserve adjacent characters and newlines. Proposals require explicit manual review; the host validates the exact buffer revision and edits are never applied or saved automatically."
                             end
               json.field "description", description
               json.field "parameters" do

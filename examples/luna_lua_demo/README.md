@@ -88,11 +88,12 @@ does not make the model's generated code executable.
    buffer. The model may request the approved, parameterless Lua script once;
    the script reads only the exact selected buffer and prints its bounded
    source plus the buffer receipt needed for a proposal. The Lua result
-   also supplies exact same-line, half-open replacement spans for
-   fully read lines: one-based line numbers and zero-based Unicode columns.
-   These are host-returned coordinates, not Lua byte-length guesses. The
+   also validates and relays exact same-line, half-open host `range` values:
+   one-based line numbers and zero-based Unicode columns. The demo keeps
+   conservative complete-row hints; each span covers only the returned text,
+   not an unread suffix or newline. These are not Lua byte-length guesses. The
    model should preserve indentation and add no trailing newline when using
-   one of these spans. Incomplete lines have no full-line replacement hint.
+   one of these spans. Incomplete rows have no replacement hint in this demo.
    The initial provider request contains only reviewed script metadata. After
    the model requests the script, its bounded result (including the selected
    source text and project-relative path) is sent to the provider. Review this
@@ -116,7 +117,7 @@ prompt; keep the spec unopened):
 > returns `green, blue, amber` instead of `green, blue`; `(offset=2, limit=1)`
 > returns `blue, amber` instead of `blue`. Use only the approved read-only
 > selected-buffer script to inspect the source, then propose a minimal fix to
-> this buffer. Use the inspector's exact full-line span, preserve the original
+> this buffer. Use the inspector's exact returned-text span, preserve the original
 > indentation, and add no trailing newline. Do not guess substring columns.
 > Do not inspect or request the spec, do not claim to run tests,
 > and explain the boundary reasoning so I can review it manually.

@@ -1,5 +1,24 @@
 # Editor improvement sequence
 
+## Next Chat and Lua sequence (2026-10-14)
+
+The user approved progressing through this order. Each item retains its own
+bounded authority and executable gates; approval is not implicit workspace
+export, debugger execution, paid-provider use or automatic edits.
+
+1. **Verified locally:** host-produced exact read-fragment ranges for Chat and
+   Lua, preserving selection and manual review. Full gate: 1,719 examples;
+   Root's independent focused gate: 147; fresh release and real-Lua/Unicode
+   proposal PTYs passed. See [the contract and falsifiers](CHAT_READ_RANGES_FRONTIER.md).
+2. **Next:** contextual Chat actions: explain selection, propose a repair, and
+   make the selected context/script visible without widening permissions.
+3. Explicit project navigation: find/open files and focus existing buffers;
+   reading another file requires a separate reviewed scope.
+4. Debugging assistance: reviewed inert stack/variable snapshots first;
+   confirmed execution controls only through a separate frontier.
+5. Lua-2: typed named-script parameters, bounded reviewed script sets and
+   catalog management; no raw eval, autorun or automatic saving.
+
 ## Active-file context and selection-scoped proposals (2026-10-14)
 
 Status: **VERIFIED locally within the declared boundary**. Ordinary inline
@@ -34,9 +53,10 @@ stopped after the third turn. No measured billing, native-window UI, remote CI
 or all-green pinned-TUI claim. The user Makefile stays unchanged and excluded.
 See [the example](../examples/luna_lua_demo/README.md) and
 [evidence/refresh boundaries](../.landmark/evidence/luna-live-demo.json).
-Candidate follow-up, not implemented: expose reliable full-line spans or
-text anchors in generic Chat read results so models need not count edit
-columns themselves; keep manual acceptance/save and stale-revision guards.
+The generic host-range follow-up is tracked in
+[the exact read-fragment contract](CHAT_READ_RANGES_FRONTIER.md): it exposes
+the returned fragment, not an inferred physical whole line. Tokenized text
+anchors remain deferred; manual acceptance/save and stale-revision guards stay.
 
 ## Chat-to-named-Lua delegation (2026-10-14)
 

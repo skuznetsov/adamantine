@@ -15,6 +15,9 @@ not verify that interpreter, and LUA-1 does not admit Chat-to-Lua execution.
 The subsequent [CHAT-LUA-1 frontier](CHAT_LUA_FRONTIER.md) separately governs
 one reviewed named child, deferred result delivery and cumulative accounting.
 It does not promote TOOLS-1's default grants or local ReadEditor to export scope.
+The [exact read-range follow-up](CHAT_READ_RANGES_FRONTIER.md) adds host-produced
+proposal-shaped coordinates for each returned text fragment without widening
+read/proposal authority or changing edit request schemas.
 
 Status: **VERIFIED — local TOOLS-1 within the boundaries below**, 2026-10-05.
 Anchor: `ba1a0da8f6d5cd25af698a2b59be038964da5394`, 2026-10-04.

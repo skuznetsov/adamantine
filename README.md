@@ -176,6 +176,17 @@ but permit later tool rounds to send bounded portions of the explicitly
 approved buffer (8 KiB of source text per read, 64 KiB per encoded result,
 512 KiB aggregate session output).
 
+Each read-result row includes a host-produced `range` with `start_line`,
+`start_column`, `end_line` and `end_column`. Copy these four fields into an
+edit and add `new_text`; do not put a nested `range` in the edit request.
+The range covers exactly that row's returned `text`, including when a read
+starts mid-line or is clipped to a selection or byte limit. It excludes the
+newline and any unread prefix/suffix; `complete` does not prove that a
+selection-clipped row is a physical whole line. Coordinates remain Unicode
+codepoints, not UTF-8 byte lengths. A read range grants no editing permission
+and does not bypass revision checks or manual review. See
+[the exact-range contract](docs/CHAT_READ_RANGES_FRONTIER.md).
+
 For ordinary inline changes, choose Selection proposals: it requires a nonempty
 selection, attaches only that selected text, and confines all subsequent reads
 and proposed edits to the reviewed fragment. Changing or clearing the selection

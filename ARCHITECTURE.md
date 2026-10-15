@@ -115,6 +115,10 @@ tab merely because the project and path still match.
 Buffer IDs and revisions identify live ownership and exact PieceTree state,
 including line endings, independently of the LSP version. Reads return bounded
 Unicode codepoint fragments from unsaved editor text, not reloaded disk text.
+Each read row carries an exact, same-line `range` for its returned text after
+selection clipping and output limits; it excludes unread text and newlines.
+The range can be copied into a proposal's four flat coordinate fields, but
+grants no edit authority and does not bypass revision checks or manual review.
 Navigation uses existing guarded file opens and tab activation, and is denied
 while a modal owns input. Debug observations expose only retained state and
 currently certified stack rows; they do not poll, evaluate or expand variables.

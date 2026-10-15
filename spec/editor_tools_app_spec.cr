@@ -112,6 +112,23 @@ private def editor_tools_data(result : Adamantine::EditorTools::Result) : Hash(S
   result.data.try(&.as_h) || raise "tool result did not include data: #{result.to_json}"
 end
 
+private def expect_editor_tools_row_range(row : Hash(String, JSON::Any), line : Int32,
+                                          start_column : Int32, end_column : Int32,
+                                          expected_text : String) : Nil
+  row["line"].as_i.should eq(line)
+  row["start_column"].as_i.should eq(start_column)
+  row["end_column"].as_i.should eq(end_column)
+  row["text"].as_s.should eq(expected_text)
+  row["text"].as_s.size.should eq(end_column - start_column)
+
+  range = row["range"].as_h
+  range.keys.sort.should eq(["end_column", "end_line", "start_column", "start_line"])
+  range["start_line"].as_i.should eq(line)
+  range["start_column"].as_i.should eq(start_column)
+  range["end_line"].as_i.should eq(line)
+  range["end_column"].as_i.should eq(end_column)
+end
+
 private def editor_tools_list(session : Adamantine::EditorTools::Session,
                               id : String = "list") : Array(JSON::Any)
   result = editor_tools_call(session, id, "editor.list_buffers")
@@ -229,6 +246,210 @@ describe "App editor tool sessions" do
       continuation["start_line"].as_i.should eq(1)
       continuation["start_column"].as_i.should eq(1024)
       result.to_json.bytesize.should be < 8 * 1024
+    end
+  end
+
+  it "returns exact absolute ranges for CRLF Unicode, empty, and partial rows" do
+    with_editor_tools_app do |app, root|
+      path = root / "range-fragments.cr"
+      source_lines = ["A🙂e\u0301Z", "", "last-line"]
+      File.write(path, source_lines.join("\r\n"))
+      app.open_file_public(path).should be_true
+      session = app.open_tool_session(capabilities: [Adamantine::EditorTools::Capability::ReadEditor])
+      item = editor_tools_list(session).first.as_h
+
+      full = editor_tools_call(session, "range-crlf-full", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 1,
+          "line_count"   => 1,
+          "start_column" => 0,
+          "max_columns"  => 64,
+        }))
+      full.ok?.should be_true
+      full_row = editor_tools_data(full)["lines"].as_a.first.as_h
+      expect_editor_tools_row_range(full_row, 1, 0, source_lines[0].size, source_lines[0])
+
+      empty = editor_tools_call(session, "range-empty", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 2,
+          "line_count"   => 1,
+          "start_column" => 0,
+          "max_columns"  => 64,
+        }))
+      empty.ok?.should be_true
+      empty_row = editor_tools_data(empty)["lines"].as_a.first.as_h
+      expect_editor_tools_row_range(empty_row, 2, 0, 0, source_lines[1])
+
+      partial = editor_tools_call(session, "range-partial", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 3,
+          "line_count"   => 1,
+          "start_column" => 3,
+          "max_columns"  => 3,
+        }))
+      partial.ok?.should be_true
+      partial_row = editor_tools_data(partial)["lines"].as_a.first.as_h
+      expected_partial = source_lines[2].chars[3, 3].join
+      expect_editor_tools_row_range(partial_row, 3, 3, 6, expected_partial)
+      partial_row["complete"].as_bool.should be_false
+    end
+  end
+
+  it "ends a byte-budgeted row at the last complete Unicode codepoint" do
+    with_editor_tools_app do |app, root|
+      path = root / "range-byte-budget.cr"
+      source_lines = Array.new(3) { "界" * 1024 }
+      File.write(path, source_lines.join("\n"))
+      app.open_file_public(path).should be_true
+      session = app.open_tool_session(capabilities: [Adamantine::EditorTools::Capability::ReadEditor])
+      item = editor_tools_list(session).first.as_h
+
+      result = editor_tools_call(session, "range-byte-budget", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 1,
+          "line_count"   => 3,
+          "start_column" => 0,
+          "max_columns"  => 1024,
+        }))
+      result.ok?.should be_true
+      data = editor_tools_data(result)
+      rows = data["lines"].as_a
+      rows.size.should eq(3)
+      expect_editor_tools_row_range(rows[0].as_h, 1, 0, 1024, source_lines[0])
+      expect_editor_tools_row_range(rows[1].as_h, 2, 0, 1024, source_lines[1])
+
+      allowed_codepoints = 682
+      final_fragment = source_lines[2].chars[0, allowed_codepoints].join
+      final_fragment.bytesize.should eq(2046)
+      expect_editor_tools_row_range(rows[2].as_h, 3, 0, allowed_codepoints, final_fragment)
+      rows[2].as_h["complete"].as_bool.should be_false
+      data["partial"].as_bool.should be_true
+      data["continuation"]["start_line"].as_i.should eq(3)
+      data["continuation"]["start_column"].as_i.should eq(allowed_codepoints)
+      rows.map { |row| row.as_h["text"].as_s.bytesize }.sum.should eq(8190)
+    end
+  end
+
+  it "paginates oversized ordinary-read rows without losing line or range progress" do
+    with_editor_tools_app do |app, root|
+      path = root / "range-control-rows.cr"
+      row_text = "\u0001" * 128
+      source_lines = Array.new(64) { row_text }
+      File.write(path, source_lines.join("\n"))
+      app.open_file_public(path).should be_true
+      session = app.open_tool_session(capabilities: [Adamantine::EditorTools::Capability::ReadEditor])
+      item = editor_tools_list(session).first.as_h
+
+      result = editor_tools_call(session, "range-control-page-1", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 1,
+          "line_count"   => 64,
+          "start_column" => 0,
+          "max_columns"  => 128,
+        }))
+      result.ok?.should be_true
+      first_data = editor_tools_data(result)
+      first_data["partial"].as_bool.should be_true
+      first_data["complete"].as_bool.should be_false
+      first_rows = first_data["lines"].as_a
+      first_continuation = first_data["continuation"]
+      if first_continuation.raw.nil?
+        first_continuation.raw.should_not be_nil
+      else
+        first_continuation.as_h["start_line"].as_i.should eq(first_rows.size + 1)
+        first_continuation.as_h["start_column"].as_i.should eq(0)
+      end
+
+      data = first_data
+      current_start_line = 1
+      pages = 0
+      all_rows = [] of Hash(String, JSON::Any)
+      loop do
+        data["lines"].as_a.each do |row|
+          row_hash = row.as_h
+          expected_line = all_rows.size + 1
+          expect_editor_tools_row_range(row_hash, expected_line, 0, 128, source_lines[expected_line - 1])
+          all_rows << row_hash
+        end
+        pages += 1
+        break if data["complete"].as_bool
+
+        continuation = data["continuation"]
+        if continuation.raw.nil?
+          continuation.raw.should_not be_nil
+          break
+        end
+        continuation_data = continuation.as_h
+        next_line = continuation_data["start_line"].as_i
+        next_line.should eq(all_rows.size + 1)
+        next_line.should be > current_start_line
+        continuation_data["start_column"].as_i.should eq(0)
+        current_start_line = next_line
+        break if pages >= 64
+
+        result = editor_tools_call(session, "range-control-page-#{pages + 1}", "editor.read_buffer",
+          editor_tools_args({
+            "buffer_id"    => item["buffer_id"].as_s,
+            "revision"     => item["revision"].as_s,
+            "start_line"   => next_line,
+            "line_count"   => 64,
+            "start_column" => 0,
+            "max_columns"  => 128,
+          }))
+        result.ok?.should be_true
+        data = editor_tools_data(result)
+      end
+
+      data["complete"].as_bool.should be_true
+      pages.should be < 64
+      all_rows.size.should eq(source_lines.size)
+      all_rows.map { |row| row["text"].as_s }.should eq(source_lines)
+    end
+  end
+
+  it "keeps an ordinary read and long bounded ASCII path inside the Result serializer" do
+    with_editor_tools_app do |app, root|
+      path = root / "range-control-serializer.cr"
+      row_text = "\u0001" * 128
+      File.write(path, Array.new(64) { row_text }.join("\n"))
+      app.open_file_public(path).should be_true
+      session = app.open_tool_session(capabilities: [Adamantine::EditorTools::Capability::ReadEditor])
+      item = editor_tools_list(session).first.as_h
+
+      read = editor_tools_call(session, "range-control-serializer", "editor.read_buffer",
+        editor_tools_args({
+          "buffer_id"    => item["buffer_id"].as_s,
+          "revision"     => item["revision"].as_s,
+          "start_line"   => 1,
+          "line_count"   => 64,
+          "start_column" => 0,
+          "max_columns"  => 128,
+        }))
+      read.ok?.should be_true
+
+      # This pure Result check uses a multi-component path shape because macOS
+      # path-length limits prevent hosting the 4050-byte relative path as a fixture.
+      synthetic_data = editor_tools_data(read).dup
+      synthetic_path = (Array.new(5) { "p" * 238 } + Array.new(12) { "p" * 237 }).join("/")
+      synthetic_path.bytesize.should eq(4050)
+      synthetic_data["path"] = JSON::Any.new(synthetic_path)
+      serialized = Adamantine::EditorTools::Result.new(
+        "long-path-read",
+        Adamantine::EditorTools::Status::Ok,
+        JSON::Any.new(synthetic_data)
+      )
+      serialized.ok?.should be_true
+      serialized.encoded_bytes.should be <= 64 * 1024
     end
   end
 

@@ -33,9 +33,91 @@ CTRL_Z = "\e[122;5u".freeze
 CHAT_FIXTURE_KEY = "synthetic-chat-edit-fixture-key-not-a-credential".freeze
 KEY_ENV = "ADAMANTINE_CHAT_EDIT_FIXTURE_KEY".freeze
 PENDING_COMPLETION = Object.new.freeze
+SELECTION_SCREEN_SOURCE = "e😀prefix_target_suffix".freeze
+SELECTION_SCREEN_ACCEPTED = "e😀prefix_TARGET_suffix".freeze
+
+# The selection-only PTY fixture contains these two exact glyphs. Normalize
+# only their observed display forms for PtyScreen: é occupies one cell, and
+# 🙂 is represented by its already-measured two-cell surrogate 😀. Unknown
+# Unicode remains untouched so PtyScreen continues to fail closed.
+class SelectionFixtureGlyphNormalizer
+  MAPPINGS = {
+    "é".b.freeze => "e".b.freeze,
+    "🙂".b.freeze => "😀".b.freeze,
+  }.freeze
+
+  def initialize
+    @carry = +"".b
+    @seen = []
+  end
+
+  def feed(bytes)
+    combined = @carry + bytes.b
+    prefixes = MAPPINGS.keys.flat_map do |glyph|
+      (1...glyph.bytesize).map do |length|
+        length if combined.end_with?(glyph.byteslice(0, length))
+      end
+    end
+    carry_length = prefixes.compact.max || 0
+    output = combined.byteslice(0, combined.bytesize - carry_length).to_s.b
+    @carry = combined.byteslice(combined.bytesize - carry_length, carry_length).to_s.b
+    MAPPINGS.each do |glyph, replacement|
+      output.gsub!(glyph) do
+        @seen << glyph unless @seen.include?(glyph)
+        replacement
+      end
+    end
+    output
+  end
+
+  def finish
+    pending = @carry
+    @carry = +"".b
+    pending
+  end
+
+  def saw?(glyph)
+    @seen.include?(glyph.b)
+  end
+end
 
 def assert(condition, message)
   raise message unless condition
+end
+
+def verify_selection_fixture_glyph_normalizer!
+  normalizer = SelectionFixtureGlyphNormalizer.new
+  output = +"".b
+  "é🙂".b.each_byte { |byte| output << normalizer.feed([byte].pack("C")) }
+  output << normalizer.finish
+  assert(output == "e😀".b, "selection glyph normalization changed its explicit mapping")
+  assert(normalizer.saw?("é") && normalizer.saw?("🙂"),
+         "selection glyph normalization did not recognize both exact fixture glyphs")
+
+  screen = PtyScreen.new(3, 2)
+  screen.feed(output + "X".b)
+  assert(screen.rows[0] == "e😀" && screen.rows[1].start_with?("X"),
+         "selection glyph normalization changed the measured one-plus-two-cell layout")
+
+  raw_known_glyphs = ["é".b, "🙂".b]
+  raw_known_glyphs.each do |glyph|
+    begin
+      PtyScreen.new(8, 2).feed(glyph)
+    rescue PtyScreen::UnsupportedSequence
+      next
+    end
+    raise "PTY screen model unexpectedly accepts an unnormalized fixture glyph"
+  end
+
+  unknown = "☃".b
+  assert(normalizer.feed(unknown) == unknown,
+         "selection glyph normalization transformed an unrelated Unicode glyph")
+  begin
+    PtyScreen.new(8, 2).feed(unknown)
+  rescue PtyScreen::UnsupportedSequence
+    return
+  end
+  raise "PTY screen model stopped rejecting unknown Unicode width"
 end
 
 def key(writer, sequence)
@@ -260,6 +342,35 @@ def latest_tool_result(body)
   current_turn_messages(body).reverse.find { |message| message["role"] == "tool" }
 end
 
+def read_row_from_tool_message!(message, expected_text)
+  result = JSON.parse(message.fetch("content"))
+  assert(result["status"] == "ok", "host read result was not status=ok: #{result.inspect}")
+  row = result.dig("data", "lines")&.first
+  assert(row.is_a?(Hash), "host read result omitted its first line row")
+  assert(row["text"] == expected_text, "host read row changed exact text: #{row.inspect}")
+  range = row["range"]
+  assert(range.is_a?(Hash) && range.keys.sort == %w[end_column end_line start_column start_line],
+         "host read row omitted the exact four-field range: #{row.inspect}")
+  assert(range.values.all? { |value| value.is_a?(Integer) },
+         "host read row range used non-integer coordinates: #{range.inspect}")
+  assert(range["start_line"] == row["line"] && range["end_line"] == row["line"] &&
+         range["start_column"] == row["start_column"] &&
+         range["end_column"] == row["end_column"] &&
+         range["end_column"] - range["start_column"] == row.fetch("text").each_codepoint.count,
+         "host read row range was not an ordered same-line fragment: #{range.inspect}")
+  [row, range]
+end
+
+def proposal_edit_from_host_range(range, new_text)
+  {
+    "start_line" => range.fetch("start_line"),
+    "start_column" => range.fetch("start_column"),
+    "end_line" => range.fetch("end_line"),
+    "end_column" => range.fetch("end_column"),
+    "new_text" => new_text,
+  }
+end
+
 def selection_context(body)
   messages = body.fetch("messages")
   content = messages.reverse.find { |message| message["role"] == "user" }.fetch("content")
@@ -291,8 +402,8 @@ def assert_selection_metadata!(metadata)
   expected = {
     "source_path" => "main.cr",
     "selection_range" => {
-      "start_line" => 1, "start_column" => 7,
-      "end_line" => 1, "end_column" => 13,
+      "start_line" => 1, "start_column" => 9,
+      "end_line" => 1, "end_column" => 15,
     },
     "line_base" => 1,
     "column_base" => 0,
@@ -311,7 +422,7 @@ def check_selection_request(request, marker)
   body_text = request[:body].force_encoding(Encoding::UTF_8)
   assert(!body_text.include?(CHAT_FIXTURE_KEY), "synthetic credential leaked into selection request body")
   assert(!body_text.include?("PRIVATE_FILE_SENTINEL"), "selection request disclosed an unopened file")
-  assert(!body_text.include?("prefix_") && !body_text.include?("_suffix"),
+  assert(!body_text.include?("é🙂") && !body_text.include?("prefix_") && !body_text.include?("_suffix"),
          "selection request disclosed text outside the frozen selection")
   assert(!body_text.include?("OUTSIDE_SENTINEL"), "selection request disclosed an outside source line")
   body = JSON.parse(body_text)
@@ -358,21 +469,46 @@ def selection_fake_payload(request, body)
         "start_column" => 0, "max_columns" => 6,
       }
       sse_tool_response("editor_read_buffer", "selection-outside-read", args)
+    elsif marker == "SELECTION_MANUAL_ACCEPT"
+      selection = selection_context(body)[2].fetch("selection_range")
+      args = {
+        "buffer_id" => buffer_id, "revision" => revision,
+        "start_line" => selection.fetch("start_line"), "line_count" => 1,
+        "start_column" => selection.fetch("start_column"),
+        "max_columns" => selection.fetch("end_column") - selection.fetch("start_column"),
+      }
+      sse_tool_response("editor_read_buffer", "selection-manual-read", args)
     else
       edits = if marker == "SELECTION_OUTSIDE_BATCH"
                 [
-                  {"start_line" => 1, "start_column" => 7, "end_line" => 1,
-                   "end_column" => 13, "new_text" => "MUST_NOT_STAGE"},
+                  {"start_line" => 1, "start_column" => 9, "end_line" => 1,
+                   "end_column" => 15, "new_text" => "MUST_NOT_STAGE"},
                   {"start_line" => 2, "start_column" => 0, "end_line" => 2,
                    "end_column" => 6, "new_text" => "BLOCKED"},
                 ]
               else
-                [{"start_line" => 1, "start_column" => 7, "end_line" => 1,
-                  "end_column" => 13, "new_text" => "TARGET"}]
+                [{"start_line" => 1, "start_column" => 9, "end_line" => 1,
+                  "end_column" => 15, "new_text" => "TARGET"}]
               end
       sse_tool_response("editor_propose_edits", "#{marker.downcase}-proposal",
         {"buffer_id" => buffer_id, "revision" => revision, "edits" => edits})
     end
+  elsif tool_name == "editor_read_buffer" && marker == "SELECTION_MANUAL_ACCEPT"
+    read_message = latest_tool_result(body) || raise("selection read continuation omitted its host result")
+    read_call = latest_tool_call(body)
+    assert(read_call && read_call[:name] == "editor_read_buffer",
+           "selection provider did not receive its exact read continuation")
+    read_args = read_call.fetch(:arguments)
+    assert(read_args.fetch("start_line") == 1 && read_args.fetch("line_count") == 1 &&
+           read_args.fetch("start_column") == 9 && read_args.fetch("max_columns") == 6,
+           "selection read did not stay on the selected Unicode fragment")
+    _row, range = read_row_from_tool_message!(read_message, "target")
+    assert(range == {"start_line" => 1, "start_column" => 9,
+                     "end_line" => 1, "end_column" => 15},
+           "host range did not use Unicode codepoint columns: #{range.inspect}")
+    edit = proposal_edit_from_host_range(range, "TARGET")
+    sse_tool_response("editor_propose_edits", "selection-manual-proposal",
+      {"buffer_id" => buffer_id, "revision" => revision, "edits" => [edit]})
   elsif tool_name == "editor_read_buffer" && marker == "SELECTION_OUTSIDE_READ"
     read_calls = current_turn_messages(body).sum do |message|
       next 0 unless message["role"] == "assistant" && message.key?("tool_calls")
@@ -388,11 +524,11 @@ def selection_fake_payload(request, body)
       sse_tool_response("editor_read_buffer", "selection-inside-read",
         {"buffer_id" => buffer_id, "revision" => revision,
          "start_line" => 1, "line_count" => 1,
-         "start_column" => 7, "max_columns" => 6})
+         "start_column" => 9, "max_columns" => 6})
     elsif read_calls == 2
       read_call = latest_tool_call(body)
       args = read_call.fetch(:arguments)
-      assert(args.fetch("start_line") == 1 && args.fetch("start_column") == 7 &&
+      assert(args.fetch("start_line") == 1 && args.fetch("start_column") == 9 &&
              args.fetch("max_columns") == 6,
              "follow-up selection read widened outside the frozen selection")
       result = latest_tool_result(body) || raise("bounded selection read omitted its tool result")
@@ -416,8 +552,13 @@ def selection_fake_payload(request, body)
     proposal_args = proposal_call.fetch(:arguments)
     assert(proposal_args.fetch("buffer_id") == buffer_id && proposal_args.fetch("revision") == revision,
            "selection proposal changed its exact buffer receipt")
-    expected = [{"start_line" => 1, "start_column" => 7, "end_line" => 1,
-                 "end_column" => 13, "new_text" => "TARGET"}]
+    read_result = current_turn_messages(body).reverse.find do |candidate|
+      next false unless candidate["role"] == "tool"
+      content = candidate["content"].to_s
+      content.include?("\"lines\"")
+    end || raise("selection proposal continuation omitted the original host read row")
+    _row, host_range = read_row_from_tool_message!(read_result, "target")
+    expected = [proposal_edit_from_host_range(host_range, "TARGET")]
     assert(proposal_args.fetch("edits") == expected,
            "selection proposal changed its exact bounded edit")
     assert_proposal_ack(message, buffer_id, revision)
@@ -490,12 +631,13 @@ def start_fake_provider(selection_only: false)
           raise("read tool changed exact selected buffer ID") unless read_args.fetch("buffer_id") == buffer_id
           raise("read tool changed exact selected revision") unless read_args.fetch("revision") == revision
           raise("read tool widened the selected source range") unless read_args.fetch("start_line") == 1 && read_args.fetch("line_count") == 1
+          _row, host_range = read_row_from_tool_message!(read_result, "alpha=1")
+          expected_range = {"start_line" => 1, "start_column" => 0,
+                            "end_line" => 1, "end_column" => 7}
+          raise("host read returned unexpected codepoint range #{host_range.inspect}") unless host_range == expected_range
           args = {
             "buffer_id" => buffer_id, "revision" => revision,
-            "edits" => [{
-              "start_line" => 1, "start_column" => 6,
-              "end_line" => 1, "end_column" => 7, "new_text" => "42",
-            }],
+            "edits" => [proposal_edit_from_host_range(host_range, "alpha=42")],
           }
           payload = sse_tool_response("editor_propose_edits", "#{marker.downcase}-proposal", args)
         elsif read_name == "editor_propose_edits"
@@ -509,9 +651,12 @@ def start_fake_provider(selection_only: false)
           edits = proposal_args.fetch("edits")
           raise("proposal tool did not request exactly one bounded edit") unless edits.size == 1
           edit = edits.first
-          expected_edit = {"start_line" => 1, "start_column" => 6,
-                           "end_line" => 1, "end_column" => 7,
-                           "new_text" => "42"}
+          read_result = current_turn_messages(body).reverse.find do |candidate|
+            next false unless candidate["role"] == "tool"
+            candidate["content"].to_s.include?("\"lines\"")
+          end || raise("proposal continuation omitted the original host read row")
+          _row, host_range = read_row_from_tool_message!(read_result, "alpha=1")
+          expected_edit = proposal_edit_from_host_range(host_range, "alpha=42")
           raise("proposal tool changed the exact expected edit") unless edit == expected_edit
           assert_proposal_ack(result, buffer_id, revision)
           payload = if marker == "LATE_CANCEL"
@@ -607,7 +752,7 @@ def choose_and_send_selection(writer, state, prompt)
   disclosure = stable_screen_text(state).downcase.lines.map { |line| line.strip }.join(" ").gsub(/-\s+/, "-")
   assert(disclosure.include?("approved source: main.cr"),
          "selection Send review omitted the relative source path")
-  assert(disclosure.include?("selection scope: selection: 1:7–1:13"),
+  assert(disclosure.include?("selection scope: selection: 1:9–1:15"),
          "selection Send review omitted the exact half-open codepoint range")
   assert(disclosure.include?("only within this frozen selection"),
          "selection Send review omitted the selection-only edit boundary")
@@ -642,7 +787,7 @@ def run_selection_only_smoke(writer, state, requests, fixture_errors, request_co
   # The provider-side coordinate assertions below fail closed if these real
   # keyboard events select a different fragment or use the wrong coordinate base.
   key(writer, HOME)
-  7.times { key(writer, RIGHT) }
+  9.times { key(writer, RIGHT) }
   6.times { key(writer, SHIFT_RIGHT) }
 
   choose_and_send_selection(writer, state, "SELECTION_OUTSIDE_READ")
@@ -655,6 +800,7 @@ def run_selection_only_smoke(writer, state, requests, fixture_errors, request_co
   inside_result = latest_tool_result(JSON.parse(read_requests[2][:body])) ||
     raise("inside-selection read continuation omitted its result")
   assert(inside_result.fetch("content").include?("target") &&
+         !inside_result.fetch("content").include?("é🙂") &&
          !inside_result.fetch("content").include?("prefix_") &&
          !inside_result.fetch("content").include?("_suffix") &&
          !inside_result.fetch("content").include?("OUTSIDE_SENTINEL"),
@@ -679,12 +825,12 @@ def run_selection_only_smoke(writer, state, requests, fixture_errors, request_co
          "mixed out-of-selection proposal changed source bytes")
 
   choose_and_send_selection(writer, state, "SELECTION_MANUAL_ACCEPT")
-  proposal_requests = 2.times.map do |index|
+  proposal_requests = 3.times.map do |index|
     request = pop_request(requests, fixture_errors, "selection manual-accept round #{index + 1}")
     check_selection_request(request, "SELECTION_MANUAL_ACCEPT")
     request
   end
-  proposal_body = JSON.parse(proposal_requests[1][:body])
+  proposal_body = JSON.parse(proposal_requests[2][:body])
   result = latest_tool_result(proposal_body) || raise("manual selection proposal omitted its owner result")
   call = latest_tool_call(proposal_body) || raise("manual selection proposal omitted its tool call")
   assert(call[:name] == "editor_propose_edits", "manual selection proposal changed its tool")
@@ -701,16 +847,16 @@ def run_selection_only_smoke(writer, state, requests, fixture_errors, request_co
   # and the entire proposal is one editor Undo action.
   key(writer, ENTER)
   await("manual selection proposal acceptance") do
-    screen_text(state).include?("prefix_TARGET_suffix") && !selection_preview_visible?(state)
+    screen_text(state).include?(SELECTION_SCREEN_ACCEPTED) && !selection_preview_visible?(state)
   end
   assert(Digest::SHA256.file(source).hexdigest == original_digest,
          "manual selection acceptance saved editor changes automatically")
   key(writer, CTRL_Z)
-  await("single Undo restores selected source") { screen_text(state).include?("prefix_target_suffix") }
+  await("single Undo restores selected source") { screen_text(state).include?(SELECTION_SCREEN_SOURCE) }
   assert(Digest::SHA256.file(source).hexdigest == original_digest, "selection Undo changed disk bytes")
   key(writer, CTRL_Z)
   sleep 0.2
-  assert(screen_text(state).include?("prefix_target_suffix"),
+  assert(screen_text(state).include?(SELECTION_SCREEN_SOURCE),
          "selection proposal created more than one Undo action")
   assert(Digest::SHA256.file(source).hexdigest == original_digest, "second selection Undo changed disk bytes")
   assert(Digest::SHA256.file(private_source).hexdigest == private_digest,
@@ -719,10 +865,12 @@ def run_selection_only_smoke(writer, state, requests, fixture_errors, request_co
   assert(requests.empty?, "selection provider retried a completed turn")
   assert(fixture_errors.empty?, "selection fake provider fixture failed while serving requests")
   served_count = request_count[:mutex].synchronize { request_count[:value] }
-  assert(served_count == 7, "expected exactly 7 selection HTTP rounds, observed #{served_count}")
+  assert(served_count == 8, "expected exactly 8 selection HTTP rounds, observed #{served_count}")
 
   puts "PASS: selection proposals require a keyboard selection, disclose only its relative path/range/text, deny outside reads and mixed edit batches, and require manual acceptance; acceptance is one Undo and remains unsaved."
 end
+
+verify_selection_fixture_glyph_normalizer! if selection_only
 
 fake_server, fake_thread, requests, fixture_errors, releases, request_count, port =
   start_fake_provider(selection_only: !!selection_only)
@@ -734,7 +882,7 @@ FileUtils.mkdir_p(project, mode: 0o700)
 Dir.mkdir(state_home, 0o700)
 source = File.join(project, "main.cr")
 private_source = File.join(project, "private.cr")
-original_source = selection_only ? "prefix_target_suffix\r\nOUTSIDE_SENTINEL=1\r\n" : "alpha=1\r\nbeta=2\r\n"
+original_source = selection_only ? "é🙂prefix_target_suffix\r\nOUTSIDE_SENTINEL=1\r\n" : "alpha=1\r\nbeta=2\r\n"
 File.binwrite(source, original_source)
 File.write(private_source, "PRIVATE_FILE_SENTINEL\n")
 config = File.join(root, "config.json")
@@ -763,7 +911,9 @@ env = {
 }
 
 reader = slave = child_pid = drain = nil
-state = {mutex: Mutex.new, screen: PtyScreen.new(WIDTH, HEIGHT), screen_error: nil}
+screen_normalizer = selection_only ? SelectionFixtureGlyphNormalizer.new : nil
+state = {mutex: Mutex.new, screen: PtyScreen.new(WIDTH, HEIGHT), screen_error: nil,
+         selection_glyph_normalizer: screen_normalizer}
 original_digest = Digest::SHA256.file(source).hexdigest
 private_digest = Digest::SHA256.file(private_source).hexdigest
 
@@ -779,7 +929,8 @@ begin
           chunk = reader.readpartial(65_536)
           state[:mutex].synchronize do
             begin
-              state[:screen].feed(chunk)
+              rendered_chunk = screen_normalizer ? screen_normalizer.feed(chunk) : chunk
+              state[:screen].feed(rendered_chunk)
             rescue PtyScreen::UnsupportedSequence => error
               # Preserve the parser's bounded diagnostic instead of turning a
               # terminal-output incompatibility into the unhelpful value true.
@@ -788,6 +939,14 @@ begin
           end
         end
       rescue EOFError, Errno::EIO
+        state[:mutex].synchronize do
+          begin
+            pending = screen_normalizer&.finish
+            state[:screen].feed(pending) if pending && !pending.empty?
+          rescue PtyScreen::UnsupportedSequence => error
+            state[:screen_error] ||= "#{error.class}: #{error.message}"
+          end
+        end
       rescue StandardError => error
         state[:mutex].synchronize do
           state[:screen_error] ||= "#{error.class}: #{error.message}"
@@ -810,8 +969,12 @@ begin
     palette_action(reader, state, "open file path")
     type_text(reader, source)
     key(reader, ENTER)
-    opened_text = selection_only ? "prefix_target_suffix" : "alpha=1"
+    opened_text = selection_only ? SELECTION_SCREEN_SOURCE : "alpha=1"
     await("selected source opened") { screen_has?(state, opened_text) }
+    if selection_only
+      assert(screen_normalizer.saw?("é") && screen_normalizer.saw?("🙂"),
+             "production PTY output omitted a Unicode selection-prefix glyph")
+    end
     assert(Digest::SHA256.file(source).hexdigest == original_digest, "opening source changed disk bytes")
 
     if selection_only
@@ -861,8 +1024,11 @@ begin
     assert(stable_preview.include?("alpha=42"), "completed preview omitted the candidate edit")
     key(reader, ESCAPE)
     await("proposal rejection") { !preview_visible?(state) }
-    assert(screen_text(state).include?("alpha=1"), "Escape rejection changed the selected buffer")
-    assert(!screen_text(state).include?("alpha=42"), "Escape rejection left candidate text visible")
+    rejected_screen = stable_screen_text(state)
+    STDERR.puts(rejected_screen) if ENV["CHAT_EDIT_CAPTURE_SCREEN"] == "1"
+    assert(rejected_screen.include?("alpha=1"), "Escape rejection changed the selected buffer")
+    assert(!rejected_screen.include?("alpha=42"),
+           "stable post-Escape screen still contains candidate text")
     assert(Digest::SHA256.file(source).hexdigest == original_digest, "Escape rejection wrote to disk")
 
     # A fresh turn stages the same candidate; only Enter accepts it. The edit

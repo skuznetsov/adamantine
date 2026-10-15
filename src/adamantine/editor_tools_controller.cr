@@ -340,6 +340,7 @@ module Adamantine
 
       text_budget = MAX_READ_TEXT_BYTES
       rows = [] of JSON::Any
+      row_budget = DebugRowsBudget.new
       line_index = first_line
       first_column = request.start_column
       partial = false
@@ -373,14 +374,26 @@ module Adamantine
         text_budget -= fragment.bytesize
         end_column = start_column + requested_columns
         line_complete = end_column >= line_length
-        rows << tool_json_object(
+        row = tool_json_object(
           line: line_index + 1,
           start_column: start_column,
           end_column: end_column,
+          range: tool_json_object(
+            start_line: line_index + 1,
+            start_column: start_column,
+            end_line: line_index + 1,
+            end_column: end_column
+          ),
           text: fragment,
           complete: line_complete,
           next_column: line_complete ? nil : end_column
         )
+        unless row_budget.append(rows, row)
+          partial = true
+          continuation_line = line_index + 1
+          continuation_column = start_column
+          break
+        end
 
         unless line_complete
           partial = true
@@ -500,6 +513,12 @@ module Adamantine
               line: line_index + 1,
               start_column: fragment_start,
               end_column: fragment_end,
+              range: tool_json_object(
+                start_line: line_index + 1,
+                start_column: fragment_start,
+                end_line: line_index + 1,
+                end_column: fragment_end
+              ),
               text: fragment,
               complete: !selected_suffix_remains,
               next_column: selected_suffix_remains ? fragment_end : nil,
